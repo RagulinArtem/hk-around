@@ -219,6 +219,24 @@
     $('gps-kv').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: String(v) })]));
   }
 
+  let adminStories = [], routePois = [], aheadAt = 0;
+  async function renderAhead() {
+    if (!state || !state.expedition.started_at) return;
+    const now = Date.now();
+    if (now - aheadAt > 5 * 60000) {
+      aheadAt = now;
+      try { adminStories = await A('/api/admin/stories'); } catch { /* keep */ }
+      try { const r = await api('/api/public/route'); routePois = r.pois || []; } catch { /* keep */ }
+    }
+    const m = state.stats.route_pos_m || 0;
+    const lang = navigator.language && navigator.language.startsWith('ru') ? 'ru' : 'en';
+    const tr = (o) => (o && (o[lang] || o.en || o.ru)) || '';
+    const items = routePois.filter((p) => p.route_m != null).map((p) => ({ m: p.route_m, t: '📍 ' + tr(p.name), b: tr(p.fact) }))
+      .concat(adminStories.filter((x) => !x.hidden && x.route_m != null).map((x) => ({ m: x.route_m, t: tr(x.title), b: tr(x.body) })))
+      .filter((x) => x.m > m - 200 && x.m <= m + 3000).sort((a, b) => a.m - b.m).slice(0, 8);
+    $('ahead').replaceChildren(...(items.length ? items.map((x) => el('details', { style: 'margin:4px 0' }, el('summary', { text: `${x.t} · ${Math.max(0, (x.m - m) / 1000).toFixed(1)} km` }), el('p', { class: 'small', text: x.b }))) : [el('span', { text: 'Nothing pinned in the next 3 km.' })]));
+  }
+
   function renderStats() {
     const s = state.stats, e = state.expedition;
     const rows = [
@@ -263,6 +281,7 @@
   async function refresh() {
     try {
       state = await A('/api/admin/state');
+      renderAhead().catch(() => {});
       if (!$('n-type').options.length) $('n-type').replaceChildren(...state.journal_types.map((t) => el('option', { value: t, text: t.replace('_', ' ') }))); $('n-type').value = 'note';
       renderGps(); renderStats(); renderCheckpoints(); renderMap();
       await renderJournal();

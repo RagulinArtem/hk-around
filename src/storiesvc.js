@@ -96,7 +96,8 @@ class Stories {
   adminList() {
     const hidden = this.hiddenCurated();
     return CURATED.map((s) => ({ ...s, source: s.kind === 'personal' ? 'personal' : 'curated', hidden: hidden.has(s.id) }))
-      .concat(this.db.prepare('SELECT * FROM stories ORDER BY created_at DESC LIMIT 1000').all().map((r) => this.rowOut(r)));
+      .concat(this.db.prepare('SELECT * FROM stories ORDER BY created_at DESC LIMIT 1000').all().map((r) => this.rowOut(r)))
+      .map((o) => this.withTr({ ...o, route_m: this.routeM(o.lat, o.lon) }, this.translations()));
   }
 
   setHidden(id, hidden) {

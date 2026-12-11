@@ -116,7 +116,7 @@
       const color = STAGE_COLORS[i % STAGE_COLORS.length];
       const icon = L.divIcon({ className: `cp-icon ${st}${c.current ? ' current' : ''}`, html: `<span style="--c:${color}">${c.seq}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
       const stg = I.stage(c.seq, c.stage_title, c.stage_route);
-      L.marker([c.lat, c.lon], { icon, keyboard: false, zIndexOffset: 300 }).bindTooltip(`${c.seq}. ${I.cp(c.seq, c.name, c.name === DEFAULT_CP[c.seq - 1])} — ${stg.title} · ${t('target', { t: c.target_time })}`).addTo(layers.cps);
+      L.marker([c.lat, c.lon], { icon, keyboard: false, zIndexOffset: 300 }).bindTooltip(el('span', { text: `${c.seq}. ${I.cp(c.seq, c.name, c.name === DEFAULT_CP[c.seq - 1])} — ${stg.title} · ${t('target', { t: c.target_time })}` })).addTo(layers.cps);
     });
 
     if (layers.me) { layers.me.remove(); layers.me = null; }
