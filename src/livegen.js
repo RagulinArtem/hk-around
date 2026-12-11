@@ -69,10 +69,10 @@ class LiveGen {
       const route = this.svc.route; if (!route) return;
       const started = !!e.started_at;
       const count = this.aiCount();
-      if (count >= 600) return;
+      if (count >= 900) return;
       let targetM, unlockKm = null;
       if (started) targetM = Math.min(route.total - 200, (st.progress_line_m || 0) + 1500 + Math.random() * 3000);
-      else { if (count >= 260) return; targetM = Math.random() * (route.total - 500); unlockKm = Math.max(0, targetM / 1000 - 2.5); }
+      else { if (count >= 420) return; targetM = Math.random() * (route.total - 500); unlockKm = Math.max(0, targetM / 1000 - 2.5); }
       const pt = this.pointAt(targetM); if (!pt) return;
       const place = this.nearestPlace(targetM);
       const themes = [...THEMES].sort(() => Math.random() - 0.5).slice(0, 2);
