@@ -3,6 +3,7 @@ const fs = require('fs');
 const { openDb, makeSettings } = require('./db');
 const geo = require('./geo');
 const { computeProgress, snapCheckpoints } = require('./compute');
+const POIS = require('./pois');
 
 // Stage plan. lat/lon = approximate public landmark used only to snap onto the GPX.
 const STAGES = [
@@ -56,6 +57,7 @@ class Service {
     const points = JSON.parse(row.points_json);
     const cum = geo.cumulative(points);
     this.route = { id: row.id, name: row.name, source: row.source, points, cum, total: cum[cum.length - 1], reversed: !!row.reversed, elevation: JSON.parse(row.elevation_json || '{"available":false}') };
+    this.pois = this.snapPois();
     this.invalidate();
   }
 
@@ -100,6 +102,21 @@ class Service {
     const up = this.db.prepare('UPDATE checkpoints SET route_m = ?, lat = ?, lon = ? WHERE id = ?');
     for (const s of snapped) up.run(s.route_m, s.lat, s.lon, s.id);
     this.invalidate();
+  }
+
+  snapPois() {
+    // nearest route position for each POI (POIs are listed in walking order; search forward)
+    let from = 0;
+    return POIS.map((p) => {
+      let best = null;
+      for (let j = 0; j < this.route.points.length; j++) {
+        if (this.route.cum[j] < from) continue;
+        const d = geo.haversine(p.lat, p.lon, this.route.points[j].lat, this.route.points[j].lon);
+        if (!best || d < best.d) best = { d, j };
+      }
+      if (best && best.d < 3000) from = Math.max(0, this.route.cum[best.j] - 2000);
+      return { ...p, route_m: best && best.d < 3000 ? Math.round(this.route.cum[best.j]) : null };
+    });
   }
 
   checkpoints() { return this.db.prepare('SELECT * FROM checkpoints ORDER BY seq').all(); }
@@ -252,6 +269,7 @@ class Service {
         const i = this.route.points.indexOf(p);
         return [p.lat, p.lon, Math.round(this.route.cum[i])];
       }),
+      pois: (this.pois || []).map((p) => ({ id: p.id, emoji: p.emoji, lat: p.lat, lon: p.lon, name: p.name, known: p.known, fact: p.fact, route_m: p.route_m })),
       checkpoints: this.checkpoints().map((c) => ({ seq: c.seq, name: c.name, stage_title: c.stage_title, stage_route: c.stage_route, target_time: c.target_time, planned_km: c.planned_km, route_m: c.route_m != null ? Math.round(c.route_m) : null, lat: c.lat, lon: c.lon, is_finish: !!c.is_finish })),
     };
   }

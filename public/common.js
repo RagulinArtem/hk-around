@@ -23,7 +23,7 @@
   const fmtTime = (ms, opts = {}) => (ms ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', ...opts }).format(new Date(ms)) : '—');
   const fmtDateTime = (ms) => (ms ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)) : '—');
   const ago = (ms, now = Date.now()) => {
-    if (!ms) return 'never';
+    if (!ms) return '—';
     const s = Math.round((now - ms) / 1000);
     if (s < 60) return `${Math.max(0, s)}s ago`;
     if (s < 3600) return `${Math.round(s / 60)} min ago`;
@@ -46,10 +46,16 @@
     return data;
   }
   function makeMap(id, cfg) {
-    const map = L.map(id, { zoomControl: true, attributionControl: true, preferCanvas: true });
-    L.tileLayer(cfg.tileUrl, { attribution: cfg.tileAttribution, subdomains: cfg.tileSubdomains || 'abc', maxZoom: 19, detectRetina: true }).addTo(map);
+    const map = L.map(id, { zoomControl: true, attributionControl: true, zoomSnap: 0.25, zoomDelta: 0.5 });
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+    const base = L.tileLayer(cfg.tileUrl, { attribution: cfg.tileAttribution, subdomains: cfg.tileSubdomains || 'abc', maxZoom: 19, crossOrigin: false, className: 'tiles-base' });
+    const topo = cfg.topoTileUrl ? L.tileLayer(cfg.topoTileUrl, { attribution: cfg.topoAttribution, subdomains: 'abc', maxZoom: 17, className: 'tiles-topo' }) : null;
+    base.addTo(map);
+    // if a tile provider fails repeatedly, quietly switch to the other one
+    let errs = 0;
+    base.on('tileerror', () => { if (++errs === 12 && topo && !map.hasLayer(topo)) { map.removeLayer(base); topo.addTo(map); } });
     map.setView([22.255, 114.19], 12);
+    map._hk = { base, topo };
     return map;
   }
   // split route [lat,lon,m] into done/remaining at metres
@@ -69,5 +75,6 @@
     }
     return { done, rem };
   }
-  window.HK = { el, fmtKm, fmtDur, fmtTime, fmtDateTime, ago, STATUS, TYPE_ICON, api, makeMap, splitRoute, TZ };
+  const STAGE_COLORS = ['#E4572E', '#EC6FA0', '#F39237', '#2E9E5B', '#8DB83F', '#E3B505', '#2B7BB9', '#3B4BA8', '#16A3A3'];
+  window.HK = { el, fmtKm, fmtDur, fmtTime, fmtDateTime, ago, STATUS, TYPE_ICON, api, makeMap, splitRoute, TZ, STAGE_COLORS };
 })();

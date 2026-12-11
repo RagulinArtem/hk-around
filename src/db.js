@@ -78,6 +78,21 @@ function openDb(file) {
   );
   CREATE INDEX IF NOT EXISTS journal_ts ON journal_entries(ts);
   CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    emoji TEXT,
+    lang TEXT,
+    ip_hash TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    reply TEXT,
+    reply_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS messages_created ON messages(created_at);
+  CREATE TABLE IF NOT EXISTS cheers (emoji TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS ai_cache (key TEXT PRIMARY KEY, text TEXT NOT NULL, model TEXT, created_at INTEGER NOT NULL);
   `);
   return db;
 }

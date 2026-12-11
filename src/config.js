@@ -37,9 +37,18 @@ const config = {
   homeRadiusM: num(env.HOME_RADIUS_M, 600),
   plannedStart: env.PLANNED_START || '2026-12-12T04:00:00+08:00',
   participant: env.PARTICIPANT_NAME || 'Artem',
-  tileUrl: env.TILE_URL || 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-  tileAttribution: env.TILE_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  tileSubdomains: env.TILE_SUBDOMAINS || 'abcd',
+  // CARTO basemaps now require an API key -> ignore an old CARTO URL and fall back to OpenStreetMap
+  tileUrl: env.TILE_URL && !/cartocdn\.com/.test(env.TILE_URL) ? env.TILE_URL : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  tileAttribution: env.TILE_ATTRIBUTION && !/carto/i.test(env.TILE_ATTRIBUTION) ? env.TILE_ATTRIBUTION : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  tileSubdomains: env.TILE_SUBDOMAINS || 'abc',
+  topoTileUrl: env.TOPO_TILE_URL || 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+  topoAttribution: env.TOPO_TILE_ATTRIBUTION || 'Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | Style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
+  // optional AI (OpenRouter). Site works fully without it.
+  openrouterKey: env.OPENROUTER_API_KEY || '',
+  openrouterModels: (env.OPENROUTER_MODEL || 'google/gemini-2.5-flash,openai/gpt-4o-mini,anthropic/claude-3.5-haiku').split(',').map((s) => s.trim()).filter(Boolean),
+  aiHourlyLimit: num(env.AI_HOURLY_LIMIT, 40),
+  messagesDailyLimit: num(env.MESSAGES_DAILY_LIMIT, 500),
+  backupKeep: num(env.BACKUP_KEEP, 72),
   maxPhotoMb: num(env.MAX_PHOTO_MB, 25),
   routeAttribution: env.ROUTE_ATTRIBUTION || 'Route: Hong Kong Island Coastal Trail (coastaltrailchallenge.hk)',
 };

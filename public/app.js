@@ -1,81 +1,186 @@
 /* HK62 public page */
 (async function () {
-  const { el, fmtKm, fmtDur, fmtTime, fmtDateTime, ago, STATUS, TYPE_ICON, api, makeMap, splitRoute } = window.HK;
+  const { el, fmtKm, fmtDur, fmtTime, fmtDateTime, TYPE_ICON, api, makeMap, STAGE_COLORS } = window.HK;
+  const I = window.I18N, t = I.t;
   const $ = (id) => document.getElementById(id);
   const POLL_MS = 25000;
+  const DEFAULT_CP = ['Aberdeen', 'Stanley', 'Tai Tam Reservoir', "Dragon's Back", 'Big Wave Bay', 'Chai Wan', 'North Point', 'Central', 'Finish — Pok Fu Lam'];
+  const safe = (fn) => { try { fn(); } catch (e) { console.error(e); } };
 
-  const cfg = await api('/api/public/config');
+  let cfg = { tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', tileAttribution: '&copy; OpenStreetMap contributors' };
+  try { cfg = await api('/api/public/config'); } catch { /* defaults */ }
   if (cfg.demo) $('demo-banner').hidden = false;
-  const map = makeMap('map', cfg);
-  const layers = { remaining: null, done: null, track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), me: null, start: null, imported: null };
-  let route = null, state = null, routeBounds = null, firstFit = true;
 
-  function fitRoute() { if (routeBounds) map.fitBounds(routeBounds, { padding: [18, 18] }); }
+  const map = makeMap('map', cfg);
+  const layers = { stages: L.layerGroup().addTo(map), track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map), me: null };
+  let route = null, state = null, social = null, journal = [], routeBounds = null, firstFit = true;
+  const poiMarkers = new Map();
+
+  // ---------- static text + language
+  function applyStatic() {
+    document.querySelectorAll('[data-i]').forEach((n) => { n.textContent = t(n.dataset.i); });
+    document.querySelectorAll('[data-ph]').forEach((n) => { n.placeholder = t(n.dataset.ph); });
+    document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === I.lang));
+    const topoOn = map._hk.topo && map.hasLayer(map._hk.topo);
+    $('btn-layer').textContent = topoOn ? t('layer_map') : t('layer_terrain');
+    $('btn-layer').hidden = !map._hk.topo;
+  }
+  document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => { I.set(b.dataset.lang); applyStatic(); renderAll(); drawPois(); }));
+
+  function fitRoute() { if (routeBounds) map.fitBounds(routeBounds, { padding: [14, 14] }); }
   $('btn-fit').onclick = fitRoute;
   $('btn-route').onclick = () => { fitRoute(); $('map').scrollIntoView({ behavior: 'smooth' }); };
   $('btn-follow').onclick = () => {
-    if (state && state.last_location) map.setView([state.last_location.lat, state.last_location.lon], 15);
+    if (state && state.last_location) { map.setView([state.last_location.lat, state.last_location.lon], 15); if (layers.me) layers.me.openTooltip(); }
     else fitRoute();
+    $('map').scrollIntoView({ behavior: 'smooth' });
+  };
+  $('btn-layer').onclick = () => {
+    const { base, topo } = map._hk;
+    if (!topo) return;
+    if (map.hasLayer(topo)) { map.removeLayer(topo); base.addTo(map); } else { map.removeLayer(base); topo.addTo(map); }
+    applyStatic();
   };
   $('btn-share').onclick = async () => {
     const url = cfg.publicUrl || location.origin + '/';
-    const data = { title: 'HK62 — Hong Kong Island in One Day', text: 'Follow Artem walking around Hong Kong Island in one day', url };
     try {
-      if (navigator.share) await navigator.share(data);
-      else { await navigator.clipboard.writeText(url); $('btn-share').textContent = 'Link copied ✓'; setTimeout(() => ($('btn-share').textContent = 'Share Expedition'), 2500); }
+      if (navigator.share) await navigator.share({ title: 'HK62 — Hong Kong Island in One Day', text: t('title'), url });
+      else { await navigator.clipboard.writeText(url); $('btn-share').textContent = t('share_copied'); setTimeout(() => ($('btn-share').textContent = t('share')), 2500); }
     } catch { /* cancelled */ }
   };
   const lb = $('lightbox');
   lb.querySelector('.close').onclick = () => lb.close();
   lb.onclick = (e) => { if (e.target === lb) lb.close(); };
 
+  // ---------- route + stages
+  const stageOf = (m) => {
+    const cps = (state && state.checkpoints) || (route && route.checkpoints) || [];
+    for (let i = 0; i < cps.length; i++) if (cps[i].route_m != null && m <= cps[i].route_m) return i;
+    return Math.max(0, cps.length - 1);
+  };
+
   async function loadRoute() {
-    route = await api('/api/public/route');
-    if (!route.available) return;
-    const latlngs = route.points.map((p) => [p[0], p[1]]);
-    routeBounds = L.latLngBounds(latlngs);
+    try { route = await api('/api/public/route'); } catch { route = null; }
+    if (!route || !route.available) return;
+    routeBounds = L.latLngBounds(route.points.map((p) => [p[0], p[1]]));
     $('route-attrib').textContent = `${route.attribution} · ${(route.total_m / 1000).toFixed(1)} km loop, counter-clockwise. Map data © OpenStreetMap contributors.`;
-    const startIcon = L.divIcon({ className: 'start-icon', html: '<span>S/F</span>', iconSize: [34, 34], iconAnchor: [17, 17] });
-    layers.start = L.marker([route.points[0][0], route.points[0][1]], { icon: startIcon, title: route.start.label, keyboard: false }).bindTooltip('Start / Finish — Pok Fu Lam').addTo(map);
+    const startIcon = L.divIcon({ className: 'start-icon', html: '<span>S/F</span>', iconSize: [38, 38], iconAnchor: [19, 19] });
+    L.marker([route.points[0][0], route.points[0][1]], { icon: startIcon, keyboard: false, zIndexOffset: 500 }).bindTooltip(() => t('sf')).addTo(map);
     fitRoute();
   }
 
   function drawRoute() {
     if (!route || !route.available) return;
     const m = state ? state.progress_line_m || 0 : 0;
-    const { done, rem } = splitRoute(route.points, m);
-    if (layers.remaining) layers.remaining.remove();
-    if (layers.done) layers.done.remove();
-    layers.remaining = L.polyline(rem.length ? rem : route.points.map((p) => [p[0], p[1]]), { color: '#F8C56C', weight: 3.5, opacity: 0.85, dashArray: '7 8', lineJoin: 'round' }).addTo(map);
-    layers.done = done.length > 1 ? L.polyline(done, { color: '#34D399', weight: 5.5, opacity: 0.95, lineJoin: 'round' }).addTo(map) : null;
+    layers.stages.clearLayers();
+    // split the route into stage-coloured runs, each into done / remaining
+    let run = [], runStage = null, runDone = null;
+    const flush = () => {
+      if (run.length > 1) {
+        const c = STAGE_COLORS[runStage % STAGE_COLORS.length];
+        if (runDone) {
+          L.polyline(run, { color: '#ffffff', weight: 9, opacity: 0.9, lineJoin: 'round', interactive: false }).addTo(layers.stages);
+          L.polyline(run, { color: c, weight: 6, opacity: 1, lineJoin: 'round', interactive: false }).addTo(layers.stages);
+        } else {
+          L.polyline(run, { color: c, weight: 4, opacity: 0.75, dashArray: '2 9', lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers.stages);
+        }
+      }
+    };
+    const pts = route.points;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const s = stageOf(p[2]);
+      const d = p[2] <= m;
+      if (s !== runStage || d !== runDone) {
+        const last = run[run.length - 1];
+        flush();
+        run = last ? [last] : [];
+        runStage = s; runDone = d;
+      }
+      run.push([p[0], p[1]]);
+    }
+    flush();
+
     layers.track.clearLayers();
     const trk = state && (state.imported_track ? [state.imported_track] : state.track);
-    for (const seg of trk || []) L.polyline(seg, { color: '#F1F5F9', weight: 1.6, opacity: 0.55 }).addTo(layers.track);
+    for (const seg of trk || []) L.polyline(seg, { color: '#173A52', weight: 2, opacity: 0.55, interactive: false }).addTo(layers.track);
+
     layers.cps.clearLayers();
     const cps = (state && state.checkpoints) || route.checkpoints;
-    for (const c of cps) {
-      if (c.lat == null || c.is_finish) continue;
+    cps.forEach((c, i) => {
+      if (c.lat == null || c.is_finish) return;
       const st = c.status || 'pending';
-      const icon = L.divIcon({ className: `cp-icon ${st}${c.current ? ' current' : ''}`, html: `<span>${c.seq}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] });
-      L.marker([c.lat, c.lon], { icon, keyboard: false }).bindTooltip(`${c.seq}. ${c.name} — ${c.stage_title} (target ${c.target_time})`).addTo(layers.cps);
-    }
+      const color = STAGE_COLORS[i % STAGE_COLORS.length];
+      const icon = L.divIcon({ className: `cp-icon ${st}${c.current ? ' current' : ''}`, html: `<span style="--c:${color}">${c.seq}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+      const stg = I.stage(c.seq, c.stage_title, c.stage_route);
+      L.marker([c.lat, c.lon], { icon, keyboard: false, zIndexOffset: 300 }).bindTooltip(`${c.seq}. ${I.cp(c.seq, c.name, c.name === DEFAULT_CP[c.seq - 1])} — ${stg.title} · ${t('target', { t: c.target_time })}`).addTo(layers.cps);
+    });
+
     if (layers.me) { layers.me.remove(); layers.me = null; }
     if (state && state.last_location) {
-      const stale = Date.now() - state.last_location.tst > 30 * 60000 + (state.sharing.delay_min * 60000);
-      const icon = L.divIcon({ className: `me-icon${stale ? ' stale' : ''}`, html: '<span class="pulse"></span><span class="dot"></span>', iconSize: [26, 26], iconAnchor: [13, 13] });
-      layers.me = L.marker([state.last_location.lat, state.last_location.lon], { icon, zIndexOffset: 1000 }).bindTooltip(`Last shared position · ${fmtTime(state.last_location.tst)} HKT`).addTo(map);
+      const stale = Date.now() - state.last_location.tst > 30 * 60000 + state.sharing.delay_min * 60000;
+      const icon = L.divIcon({ className: `me-icon${stale ? ' stale' : ''}`, html: '<span class="pulse"></span><span class="dot">🚶</span>', iconSize: [40, 40], iconAnchor: [20, 20] });
+      layers.me = L.marker([state.last_location.lat, state.last_location.lon], { icon, zIndexOffset: 1000 }).bindTooltip(t('you_here', { t: fmtTime(state.last_location.tst) }), { direction: 'top', offset: [0, -16] }).addTo(map);
     }
   }
 
+  // ---------- POIs
+  function poiPopup(p) {
+    const passed = state && p.route_m != null && state.progress_line_m >= p.route_m;
+    const aiBox = el('div', { class: 'ai-box' });
+    const box = el('div', { class: 'poi-pop' },
+      el('div', { class: 'poi-h' }, el('span', { class: 'poi-emoji', text: p.emoji }), el('div', null, el('b', { text: I.tr(p.name) }), el('div', { class: 'muted small', text: `${p.name.zh}${p.route_m != null ? ' · ' + t('km_mark', { km: (p.route_m / 1000).toFixed(1) }) : ''}${state && state.expedition.started_at && p.route_m != null ? ' · ' + (passed ? t('passed') : t('ahead')) : ''}` }))),
+      el('div', { class: 'poi-sec' }, el('div', { class: 'eyebrow', text: t('known_for') }), el('p', { text: I.tr(p.known) })),
+      el('div', { class: 'poi-sec' }, el('div', { class: 'eyebrow', text: t('fun_fact') }), el('p', { text: I.tr(p.fact) })),
+      cfg.ai ? el('button', { class: 'btn ai-btn', type: 'button', text: t('ai_more'), onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; aiBox.replaceChildren(el('p', { class: 'muted small', text: t('loading') }));
+        try { const r = await api(`/api/public/poi/${encodeURIComponent(p.id)}/ai?lang=${I.lang}`); aiBox.replaceChildren(el('p', { text: r.text }), el('div', { class: 'muted tiny', text: t('ai_note') })); b.remove(); }
+        catch { aiBox.replaceChildren(el('p', { class: 'muted small', text: t('ai_fail') })); b.disabled = false; }
+      } }) : null,
+      aiBox);
+    return box;
+  }
+
+  function drawPois() {
+    if (!route || !route.pois) return;
+    layers.pois.clearLayers(); poiMarkers.clear();
+    for (const p of route.pois) {
+      const s = p.route_m != null ? stageOf(p.route_m) : 0;
+      const icon = L.divIcon({ className: 'poi-icon', html: `<span style="--c:${STAGE_COLORS[s % STAGE_COLORS.length]}">${p.emoji}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+      const mk = L.marker([p.lat, p.lon], { icon, keyboard: true, title: I.tr(p.name), zIndexOffset: 200 })
+        .bindPopup(() => poiPopup(p), { maxWidth: 300, minWidth: 230, autoPanPadding: [20, 60] })
+        .bindTooltip(I.tr(p.name), { direction: 'top', offset: [0, -14] });
+      mk.addTo(layers.pois);
+      poiMarkers.set(p.id, mk);
+    }
+    renderPlaces();
+  }
+
+  function renderPlaces() {
+    if (!route || !route.pois) return;
+    $('places').replaceChildren(...route.pois.map((p) => {
+      const s = p.route_m != null ? stageOf(p.route_m) : 0;
+      const passed = state && state.expedition.started_at && p.route_m != null && state.progress_line_m >= p.route_m;
+      return el('button', { class: `place${passed ? ' passed' : ''}`, type: 'button', style: `--c:${STAGE_COLORS[s % STAGE_COLORS.length]}`, onclick: () => {
+        const mk = poiMarkers.get(p.id); if (!mk) return;
+        $('map').scrollIntoView({ behavior: 'smooth' });
+        map.setView([p.lat, p.lon], 15); setTimeout(() => mk.openPopup(), 350);
+      } },
+      el('span', { class: 'place-emoji', text: p.emoji }),
+      el('span', { class: 'place-name', text: I.tr(p.name) }),
+      el('span', { class: 'place-km', text: p.route_m != null ? (passed ? '✓ ' : '') + t('km_mark', { km: (p.route_m / 1000).toFixed(1) }) : '' }));
+    }));
+  }
+
+  // ---------- panels
   function renderStatus() {
     const e = state.expedition;
-    const s = STATUS[e.status] || STATUS.ready;
     const st = $('status');
-    st.textContent = s.label;
-    st.className = `pill ${s.cls}`;
+    st.textContent = t('st_' + e.status);
+    st.className = `pill st-${e.status}`;
     const live = $('live-badge');
-    if (state.sharing.paused && e.started_at && !e.finished_at) { live.hidden = false; live.textContent = 'Live sharing paused'; live.className = 'pill warn'; }
-    else if (e.started_at && !e.finished_at) { live.hidden = false; live.textContent = `Delayed live tracking · ${state.sharing.delay_min} min`; live.className = 'pill ghost'; }
+    if (state.sharing.paused && e.started_at && !e.finished_at) { live.hidden = false; live.textContent = t('paused'); live.className = 'pill warn'; }
+    else if (e.started_at && !e.finished_at) { live.hidden = false; live.textContent = t('delayed', { n: state.sharing.delay_min }); live.className = 'pill ghost'; }
     else live.hidden = true;
   }
 
@@ -83,78 +188,85 @@
     const s = state.stats, e = state.expedition;
     $('pct').textContent = s.progress_pct != null ? s.progress_pct.toFixed(s.progress_pct < 10 ? 1 : 0) : '0';
     $('remaining').textContent = fmtKm(s.remaining_m);
-    $('bar-fill').style.width = `${Math.min(100, (s.route_pos_m / (s.planned_m || 1)) * 100)}%`;
-    const cpBar = $('bar-cps');
-    cpBar.replaceChildren(...(state.checkpoints || []).filter((c) => c.route_m != null && !c.is_finish).map((c) => el('i', { style: `left:${(c.route_m / s.planned_m) * 100}%`, class: c.status, title: c.name })));
-    let note = 'Confirmed progress along the original GPX route.';
-    if (s.route_skipped_m > 200) note += ` ${fmtKm(s.route_skipped_m)} skipped — not counted.`;
-    if (e.started_at && s.on_route === false) note += ' Currently away from the GPX line — progress paused.';
+    const total = s.planned_m || 1, pos = s.route_pos_m || 0;
+    const cps = state.checkpoints || [];
+    let prev = 0;
+    $('bar').replaceChildren(...cps.filter((c) => c.route_m != null).map((c, i) => {
+      const w = ((c.route_m - prev) / total) * 100;
+      const fill = Math.max(0, Math.min(1, (pos - prev) / Math.max(1, c.route_m - prev)));
+      prev = c.route_m;
+      return el('div', { class: 'seg', style: `width:${w}%;--c:${STAGE_COLORS[i % STAGE_COLORS.length]}`, title: I.stage(c.seq, c.stage_title).title }, el('i', { style: `width:${fill * 100}%` }));
+    }));
+    let note = t('progress_note');
+    if (s.route_skipped_m > 200) note += ' ' + t('skipped_note', { km: fmtKm(s.route_skipped_m) });
+    if (e.started_at && s.on_route === false) note += ' ' + t('off_route');
     $('progress-note').textContent = note;
     $('s-dist').textContent = fmtKm(s.distance_m, 2);
     $('s-plan').textContent = fmtKm(s.planned_m);
     $('s-elapsed').textContent = e.started_at ? fmtDur(s.elapsed_sec) : '—';
-    $('s-started').textContent = e.started_at ? `started ${fmtTime(e.started_at)} HKT` : 'not started';
+    $('s-started').textContent = e.started_at ? t('started', { t: fmtTime(e.started_at) }) : t('not_started');
     $('s-moving').textContent = s.moving_sec ? fmtDur(s.moving_sec) : '—';
     $('s-speed').textContent = s.avg_speed_kmh ? `${s.avg_speed_kmh.toFixed(1)} km/h` : '—';
-    $('s-speed-h').textContent = s.avg_overall_kmh ? `moving · ${s.avg_overall_kmh.toFixed(1)} overall` : 'moving';
-    if (e.finished_at) { $('s-eta').textContent = fmtTime(e.finished_at); $('s-eta-h').textContent = e.status === 'completed' ? 'finished' : 'ended'; }
-    else if (s.eta) { $('s-eta').textContent = fmtTime(s.eta.at); $('s-eta-h').textContent = `Estimated · ${fmtDateTime(s.eta.at).split(',')[0]}`; }
-    else { $('s-eta').textContent = '—'; $('s-eta-h').textContent = e.started_at ? 'Estimated · need more data' : 'Estimated'; }
+    $('s-speed-h').textContent = s.avg_overall_kmh ? t('overall', { v: s.avg_overall_kmh.toFixed(1) }) : t('speed_h');
+    if (e.finished_at) { $('s-eta').textContent = fmtTime(e.finished_at); $('s-eta-h').textContent = e.status === 'completed' ? t('finished') : t('ended'); }
+    else if (s.eta) { $('s-eta').textContent = fmtTime(s.eta.at); $('s-eta-h').textContent = `${t('estimated')} · ${fmtDateTime(s.eta.at).split(',')[0]}`; }
+    else { $('s-eta').textContent = '—'; $('s-eta-h').textContent = e.started_at ? t('need_data') : t('estimated'); }
     if (s.elevation_gain_planned != null) {
       $('s-elev').textContent = e.started_at && s.elevation_gain_route_so_far != null ? `${s.elevation_gain_route_so_far} m` : `${s.elevation_gain_planned} m`;
-      $('s-elev-h').textContent = e.started_at ? `of ~${s.elevation_gain_planned} m · route est.` : 'planned · from GPX';
-    } else { $('s-elev').textContent = 'N/A'; $('s-elev-h').textContent = 'no reliable data'; }
-    // freshness
+      $('s-elev-h').textContent = e.started_at ? t('elev_route', { v: s.elevation_gain_planned }) : t('elev_plan');
+    } else { $('s-elev').textContent = 'N/A'; $('s-elev-h').textContent = t('na'); }
     const fr = $('freshness');
     const lastT = state.last_location ? state.last_location.tst : state.last_update_at;
     if (e.started_at && !e.finished_at) {
-      const effectiveAge = lastT ? Date.now() - lastT - state.sharing.delay_min * 60000 : null;
+      const age = lastT ? Date.now() - lastT - state.sharing.delay_min * 60000 : null;
       let msg, cls = 'ok';
-      if (state.sharing.paused) { msg = 'Live sharing is paused by the participant.'; cls = 'warn'; }
-      else if (!lastT) { msg = `No location shared yet. Positions appear with a ${state.sharing.delay_min}-minute delay.`; cls = 'warn'; }
-      else if (state.last_location_hidden === 'privacy_zone') { msg = 'Near start/finish — exact position hidden for privacy.'; }
-      else if (effectiveAge > 20 * 60000) { msg = `No new GPS data for ${fmtDur(effectiveAge / 1000)} (beyond the ${state.sharing.delay_min}-min delay). Signal may be lost.`; cls = 'stale'; }
-      else msg = `Position as of ${fmtTime(lastT)} HKT · ${state.sharing.delay_min}-min privacy delay`;
+      if (state.sharing.paused) { msg = t('fresh_paused'); cls = 'warn'; }
+      else if (!lastT) { msg = t('fresh_none', { n: state.sharing.delay_min }); cls = 'warn'; }
+      else if (state.last_location_hidden === 'privacy_zone') msg = t('fresh_zone');
+      else if (age > 20 * 60000) { msg = t('fresh_stale', { d: fmtDur(age / 1000) }); cls = 'stale'; }
+      else msg = t('fresh_pos', { t: fmtTime(lastT), n: state.sharing.delay_min });
       fr.hidden = false; fr.textContent = msg; fr.className = `freshness ${cls}`;
     } else fr.hidden = true;
     $('s-last').textContent = lastT ? fmtTime(lastT) : '—';
-    $('s-last-h').textContent = lastT ? `${ago(lastT)} · HKT` : 'no data yet';
+    $('s-last-h').textContent = lastT ? `HKT · ${fmtDateTime(lastT).split(',')[0]}` : t('no_data');
   }
 
   function renderStage() {
-    const e = state.expedition;
-    const cs = state.current_stage, nx = state.next_checkpoint;
-    if (e.finished_at) { $('stage-title').textContent = e.status === 'completed' ? 'Mission Complete' : 'Expedition ended early'; $('stage-route').textContent = ''; $('next-cp').textContent = ''; return; }
-    $('stage-title').textContent = cs ? `${cs.seq}. ${cs.title}` : '—';
-    $('stage-route').textContent = cs ? cs.route : '';
-    $('next-cp').replaceChildren(nx ? el('span', null, 'Next checkpoint: ', el('b', { text: nx.name }), nx.distance_m != null && e.started_at ? ` · ${fmtKm(nx.distance_m)} to go` : '', nx.target_time ? ` · target ${nx.target_time}` : '') : '');
+    const e = state.expedition, cs = state.current_stage, nx = state.next_checkpoint;
+    const card = $('stage-card');
+    if (e.finished_at) { $('stage-title').textContent = e.status === 'completed' ? '🏁 ' + t('st_completed') : t('st_ended_early'); $('stage-route').textContent = ''; $('next-cp').textContent = ''; return; }
+    const stg = cs ? I.stage(cs.seq, cs.title, cs.route) : null;
+    card.style.setProperty('--c', cs ? STAGE_COLORS[(cs.seq - 1) % STAGE_COLORS.length] : '#2B7BB9');
+    $('stage-title').textContent = stg ? `${cs.seq}. ${stg.title}` : '—';
+    $('stage-route').textContent = stg ? stg.route : '';
+    const cpSeq = cs ? cs.seq : 0;
+    $('next-cp').replaceChildren(nx ? el('span', null, `${t('next_cp')}: `, el('b', { text: I.cp(cpSeq, nx.name, nx.name === DEFAULT_CP[cpSeq - 1]) }), nx.distance_m != null && e.started_at ? ` · ${t('to_go', { km: fmtKm(nx.distance_m) })}` : '', nx.target_time ? ` · ${t('target', { t: nx.target_time })}` : '') : '');
   }
 
   function renderStages() {
-    const list = $('stages');
     const cps = state.checkpoints || [];
     let prevKm = 0;
-    list.replaceChildren(...cps.map((c) => {
+    $('stages').replaceChildren(...cps.map((c, i) => {
       const km = c.route_m != null ? c.route_m / 1000 : null;
       const segKm = km != null ? km - prevKm : null; if (km != null) prevKm = km;
-      const stLabel = c.status === 'reached' ? (c.at ? `✓ ${fmtTime(c.at)}` : '✓') : c.status === 'skipped' ? 'skipped' : c.current && state.expedition.started_at && !state.expedition.finished_at ? 'now' : '';
-      return el('li', { class: `stage ${c.status}${c.current ? ' current' : ''}` },
+      const stg = I.stage(c.seq, c.stage_title, c.stage_route);
+      const stLabel = c.status === 'reached' ? (c.at ? `✓ ${fmtTime(c.at)}` : '✓') : c.status === 'skipped' ? t('skipped') : c.current && state.expedition.started_at && !state.expedition.finished_at ? t('now') : '';
+      return el('li', { class: `stage ${c.status}${c.current ? ' current' : ''}`, style: `--c:${STAGE_COLORS[i % STAGE_COLORS.length]}` },
         el('div', { class: 'stage-num', text: String(c.seq) }),
         el('div', { class: 'stage-body' },
-          el('div', { class: 'stage-name' }, el('b', { text: c.stage_title }), el('span', { class: 'muted', text: ` · ${c.stage_route}` })),
-          el('div', { class: 'muted small' }, `→ ${c.name}`, km != null ? ` · km ${km.toFixed(1)}` : '', segKm != null ? ` (+${segKm.toFixed(1)})` : '')),
+          el('div', { class: 'stage-name' }, el('b', { text: stg.title })),
+          el('div', { class: 'muted small' }, stg.route, km != null ? ` · ${km.toFixed(1)} km` : '', segKm != null ? ` (+${segKm.toFixed(1)})` : '')),
         el('div', { class: 'stage-time' }, el('div', { text: c.target_time || '' }), el('div', { class: 'stage-st', text: stLabel })));
     }));
   }
 
   function renderCountdown() {
-    const e = state.expedition;
-    const cd = $('countdown');
+    const e = state.expedition, cd = $('countdown');
     if (e.started_at) { cd.hidden = true; return; }
     cd.hidden = false;
-    const t = e.planned_start - Date.now();
-    if (t <= 0) { $('countdown-value').textContent = 'Starting soon'; return; }
-    const d = Math.floor(t / 86400000), h = Math.floor((t % 86400000) / 3600000), m = Math.floor((t % 3600000) / 60000), s = Math.floor((t % 60000) / 1000);
+    const ms = e.planned_start - Date.now();
+    if (ms <= 0) { $('countdown-value').textContent = t('starting_soon'); return; }
+    const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000);
     $('countdown-value').textContent = `${d ? d + 'd ' : ''}${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
@@ -163,42 +275,98 @@
     if (!e.finished_at) { fc.hidden = true; return; }
     fc.hidden = false;
     fc.replaceChildren(
-      el('div', { class: 'eyebrow', text: e.status === 'completed' ? 'Expedition report · Completed' : 'Expedition report · Ended early' }),
-      el('div', { class: 'finish-big' }, el('b', { text: fmtKm(s.distance_m) }), el('span', { class: 'muted', text: ` walked in ${fmtDur(s.elapsed_sec)}` })),
-      el('div', { class: 'muted', text: `${fmtDateTime(e.started_at)} → ${fmtDateTime(e.finished_at)} HKT · ${s.progress_pct ?? 0}% of the original route${s.route_skipped_m > 200 ? ` · ${fmtKm(s.route_skipped_m)} skipped` : ''}` }));
+      el('div', { class: 'eyebrow', text: `${t('report')} · ${t('st_' + e.status)}` }),
+      el('div', { class: 'finish-big' }, el('b', { text: fmtKm(s.distance_m) }), el('span', { class: 'muted', text: ` ${t('walked_in', { d: fmtDur(s.elapsed_sec) })}` })),
+      el('div', { class: 'muted', text: `${fmtDateTime(e.started_at)} → ${fmtDateTime(e.finished_at)} HKT · ${t('of_route', { p: s.progress_pct ?? 0 })}` }));
   }
 
-  async function renderJournal() {
-    const items = await api('/api/public/journal');
+  function renderJournal() {
     const box = $('journal');
-    if (!items.length) { box.replaceChildren(el('p', { class: 'muted', text: state && state.expedition.started_at ? `No entries yet. Updates appear with a ${state.sharing.delay_min}-minute delay.` : 'Journal entries will appear here during the expedition.' })); return; }
-    box.replaceChildren(...items.map((j) => {
-      const node = el('article', { class: `entry t-${j.type}` },
-        el('div', { class: 'entry-icon', text: TYPE_ICON[j.type] || '•' }),
-        el('div', { class: 'entry-body' },
-          el('div', { class: 'entry-head' }, el('b', { text: j.title }), el('time', { class: 'muted small', text: `${fmtTime(j.ts)} HKT` })),
-          j.description ? el('p', { class: 'entry-desc', text: j.description }) : null,
-          j.photo ? el('img', { class: 'entry-photo', src: `/uploads/thumb_${j.photo}`, alt: j.title, loading: 'lazy', onclick: () => { lb.querySelector('img').src = `/uploads/${j.photo}`; lb.showModal(); } }) : null,
-          j.external_url ? el('a', { href: j.external_url, target: '_blank', rel: 'noopener noreferrer nofollow', class: 'ext', text: 'Open video / link ↗' }) : null,
-          j.lat != null ? el('button', { class: 'linkish small', text: 'Show on map', onclick: () => { map.setView([j.lat, j.lon], 15); $('map').scrollIntoView({ behavior: 'smooth' }); } }) : null));
-      return node;
-    }));
+    if (!journal.length) { box.replaceChildren(el('p', { class: 'muted', text: state && state.expedition.started_at ? t('no_entries_live', { n: state.sharing.delay_min }) : t('no_entries') })); return; }
+    box.replaceChildren(...journal.map((j) => el('article', { class: `entry t-${j.type}` },
+      el('div', { class: 'entry-icon', text: TYPE_ICON[j.type] || '•' }),
+      el('div', { class: 'entry-body' },
+        el('div', { class: 'entry-head' }, el('b', { text: j.title }), el('time', { class: 'muted small', text: `${fmtTime(j.ts)}` })),
+        j.description ? el('p', { class: 'entry-desc', text: j.description }) : null,
+        j.photo ? el('img', { class: 'entry-photo', src: `/uploads/thumb_${j.photo}`, alt: j.title, loading: 'lazy', onclick: () => { lb.querySelector('img').src = `/uploads/${j.photo}`; lb.showModal(); } }) : null,
+        j.external_url ? el('a', { href: j.external_url, target: '_blank', rel: 'noopener noreferrer nofollow', class: 'ext', text: t('open_link') }) : null,
+        j.lat != null ? el('button', { class: 'linkish small', text: t('show_on_map'), onclick: () => { map.setView([j.lat, j.lon], 15); $('map').scrollIntoView({ behavior: 'smooth' }); } }) : null))));
+  }
+
+  // ---------- audience
+  function renderCheers() {
+    const counts = (social && social.cheers) || {};
+    const emojis = cfg.cheerEmoji || Object.keys(counts);
+    $('cheers').replaceChildren(...emojis.map((e) => el('button', { class: 'cheer', type: 'button', 'aria-label': `Cheer ${e}`, onclick: (ev) => sendCheer(e, ev.currentTarget) },
+      el('span', { class: 'cheer-e', text: e }), el('span', { class: 'cheer-n', text: String(counts[e] || 0) }))));
+  }
+  function floatEmoji(e, from) {
+    const r = from.getBoundingClientRect();
+    for (let i = 0; i < 6; i++) {
+      const f = el('span', { class: 'floater', text: e, style: `left:${r.left + r.width / 2 + (Math.random() - 0.5) * 60}px;top:${r.top + window.scrollY}px;animation-delay:${i * 70}ms` });
+      $('floaters').append(f); setTimeout(() => f.remove(), 1800);
+    }
+  }
+  async function sendCheer(e, btn) {
+    floatEmoji(e, btn);
+    if (navigator.vibrate) navigator.vibrate(15);
+    const n = btn.querySelector('.cheer-n'); n.textContent = String(Number(n.textContent) + 1);
+    try { const r = await api('/api/public/cheer', { method: 'POST', body: JSON.stringify({ emoji: e }) }); if (social) social.cheers = r.cheers; } catch { /* rate-limited: fine */ }
+  }
+  function renderMessages() {
+    const list = (social && social.messages) || [];
+    const closed = social && social.mode === 'off';
+    $('msg-form').hidden = closed;
+    if (closed) $('msg-status').textContent = t('msg_closed');
+    $('messages').replaceChildren(...(list.length ? list.map((m) => el('div', { class: 'msg' },
+      el('div', { class: 'msg-h' }, el('b', { text: `${m.emoji ? m.emoji + ' ' : ''}${m.name}` }), el('span', { class: 'muted tiny', text: fmtDateTime(m.created_at) })),
+      el('p', { text: m.text }),
+      m.reply ? el('div', { class: 'msg-reply' }, el('b', { text: `🚶 ${t('reply')}: ` }), m.reply) : null))
+      : [el('p', { class: 'muted small', text: t('msg_empty') })]));
+  }
+  $('msg-text').addEventListener('input', () => { $('msg-count').textContent = `${$('msg-text').value.length}/280`; });
+  $('msg-name').value = localStorage.getItem('hk_name') || '';
+  $('msg-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = ev.submitter || $('msg-form').querySelector('button');
+    btn.disabled = true;
+    try {
+      localStorage.setItem('hk_name', $('msg-name').value);
+      const r = await api('/api/public/message', { method: 'POST', body: JSON.stringify({ name: $('msg-name').value, text: $('msg-text').value, lang: I.lang }) });
+      $('msg-text').value = ''; $('msg-count').textContent = '0/280';
+      $('msg-status').textContent = r.pending ? t('msg_pending') : t('msg_sent');
+      await refreshSocial();
+    } catch (e) { $('msg-status').textContent = e.message; }
+    finally { btn.disabled = false; }
+  });
+
+  async function refreshSocial() {
+    try { social = await api('/api/public/social'); } catch { return; }
+    safe(renderCheers); safe(renderMessages);
+  }
+
+  function renderAll() {
+    if (!state) return;
+    safe(renderStatus); safe(renderStats); safe(renderStage); safe(renderStages); safe(renderCountdown); safe(renderFinish); safe(drawRoute); safe(renderPlaces); safe(renderJournal); safe(renderCheers); safe(renderMessages);
   }
 
   async function refresh() {
     try {
       state = await api('/api/public/state');
-      renderStatus(); renderStats(); renderStage(); renderStages(); renderCountdown(); renderFinish(); drawRoute();
-      if (firstFit) { firstFit = false; fitRoute(); }
-      await renderJournal();
-    } catch (e) {
-      const fr = $('freshness'); fr.hidden = false; fr.textContent = 'Connection problem — retrying…'; fr.className = 'freshness stale';
+      try { journal = await api('/api/public/journal'); } catch { /* keep old */ }
+      renderAll();
+      if (firstFit) { firstFit = false; fitRoute(); drawPois(); }
+    } catch {
+      const fr = $('freshness'); fr.hidden = false; fr.textContent = t('conn'); fr.className = 'freshness stale';
     }
   }
 
+  applyStatic();
   await loadRoute();
   await refresh();
+  refreshSocial();
   setInterval(refresh, POLL_MS);
-  setInterval(() => { if (state) { renderCountdown(); } }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  setInterval(refreshSocial, 20000);
+  setInterval(() => { if (state) safe(renderCountdown); }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshSocial(); } });
 })();

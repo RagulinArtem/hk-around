@@ -178,6 +178,43 @@ test('HK62 end-to-end', async (t) => {
     assert.ok(!admJ2.find((j) => j.auto_key === 'milestone_10'));
   });
 
+  await t.test('audience: cheers, messages, moderation, abuse limits; AI degrades gracefully', async () => {
+    let r = await post(base, '/api/public/cheer', { emoji: '🔥' });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).cheers['🔥'], 1);
+    assert.equal((await post(base, '/api/public/cheer', { emoji: '<b>' })).status, 400);
+    r = await post(base, '/api/public/message', { name: '<img src=x onerror=alert(1)>', text: 'Давай, Артём! 加油！', lang: 'ru' });
+    assert.equal(r.status, 200, await r.clone().text());
+    assert.equal((await post(base, '/api/public/message', { name: 'spam', text: 'visit www.spam.com now' })).status, 400);
+    assert.equal((await post(base, '/api/public/message', { name: 'x', text: '' })).status, 400);
+    assert.equal((await post(base, '/api/public/message', { name: 'x', text: 'y'.repeat(5000) })).status, 413);
+    await post(base, '/api/public/message', { text: 'two' });
+    await post(base, '/api/public/message', { text: 'three' });
+    assert.equal((await post(base, '/api/public/message', { text: 'four' })).status, 429, 'per-sender limit');
+    let soc = await (await fetch(base + '/api/public/social')).json();
+    const m = soc.messages.find((x) => x.text.startsWith('Давай'));
+    assert.ok(m); assert.equal(m.ip_hash, undefined, 'no ip hash in public');
+    // admin reply + hide
+    assert.equal((await fetch(base + `/api/admin/messages/${m.id}`, { method: 'PUT', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ reply: 'Спасибо!' }) })).status, 200);
+    soc = await (await fetch(base + '/api/public/social')).json();
+    assert.equal(soc.messages.find((x) => x.id === m.id).reply, 'Спасибо!');
+    await fetch(base + `/api/admin/messages/${m.id}`, { method: 'PUT', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: true }) });
+    soc = await (await fetch(base + '/api/public/social')).json();
+    assert.ok(!soc.messages.find((x) => x.id === m.id), 'hidden message not public');
+    // unauthenticated moderation is refused
+    assert.equal((await fetch(base + `/api/admin/messages/${m.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"hidden":false}' })).status, 401);
+    // POIs and AI fallback (no key configured => 503, page keeps working)
+    const rt = await (await fetch(base + '/api/public/route')).json();
+    assert.ok(rt.pois.length >= 15 && rt.pois.every((p) => p.name.en && p.name.ru && p.name.zh));
+    const kmOrder = rt.pois.map((p) => p.route_m).filter((x) => x != null);
+    assert.ok(kmOrder.length >= 15);
+    assert.equal((await fetch(base + '/api/public/poi/stanley/ai?lang=ru')).status, 503);
+    assert.equal((await fetch(base + '/api/public/poi/nope/ai')).status, 404);
+    // GPS ingestion still fine
+    r = await post(base, '/api/owntracks', { _type: 'location', lat: 22.25, lon: 114.15, tst: Math.floor(Date.now() / 1000) - 5 }, { Authorization: gpsAuth });
+    assert.equal(r.status, 200);
+  });
+
   await t.test('pause sharing freezes public data', async () => {
     await post(base, '/api/admin/action', { action: 'pause_sharing' }, admin);
     ctx.svc.invalidate();

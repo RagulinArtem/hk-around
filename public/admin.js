@@ -119,6 +119,37 @@
       : [el('p', { class: 'muted', text: 'No entries yet.' })]));
   }
 
+  let seenMsgs = Number(localStorage.getItem('hk_seen_msgs') || 0);
+  async function renderMessages() {
+    let d;
+    try { d = await A('/api/admin/messages'); } catch { return; }
+    $('msg-mode').value = d.mode;
+    const total = Object.values(d.cheers).reduce((a, b) => a + b, 0);
+    $('cheer-sum').textContent = `${total} cheers · ${Object.entries(d.cheers).filter(([, n]) => n).map(([e, n]) => `${e}${n}`).join(' ')}`;
+    const newest = d.messages.length ? d.messages[0].id : 0;
+    $('msg-badge').textContent = String(d.messages.filter((m) => m.id > seenMsgs).length);
+    $('msglist').replaceChildren(...(d.messages.length ? d.messages.slice(0, 80).map((m) => {
+      const reply = el('input', { value: m.reply || '', placeholder: 'Reply publicly…', maxlength: '500' });
+      return el('div', { class: `list-item${m.hidden ? ' hidden-msg' : ''}` },
+        el('div', { class: 'row', style: 'justify-content:space-between' }, el('b', { style: 'flex:1', text: `${m.emoji ? m.emoji + ' ' : ''}${m.name}` }), el('span', { class: 'muted small', style: 'flex:none', text: `${fmtDateTime(m.created_at)}${m.hidden ? ' · HIDDEN' : ''}` })),
+        el('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere', text: m.text }),
+        el('div', { class: 'row' }, reply, el('button', { class: 'mini', style: 'flex:none', text: 'Reply', onclick: () => run('Reply saved', () => A(`/api/admin/messages/${m.id}`, { method: 'PUT', body: JSON.stringify({ reply: reply.value }) })) })),
+        el('div', { class: 'row', style: 'justify-content:flex-start' },
+          el('button', { class: 'mini', style: 'flex:none', text: m.hidden ? 'Show' : 'Hide', onclick: () => run(m.hidden ? 'Shown' : 'Hidden', () => A(`/api/admin/messages/${m.id}`, { method: 'PUT', body: JSON.stringify({ hidden: !m.hidden }) })) }),
+          el('button', { class: 'mini danger', style: 'flex:none', text: 'Block sender', onclick: () => confirm('Hide all messages from this sender and block them?') && run('Blocked', () => A(`/api/admin/messages/${m.id}`, { method: 'PUT', body: JSON.stringify({ block: true }) })) })));
+    }) : [el('p', { class: 'muted', text: 'No messages yet.' })]));
+    $('msglist').onclick = () => { seenMsgs = newest; localStorage.setItem('hk_seen_msgs', String(newest)); $('msg-badge').textContent = '0'; };
+  }
+  $('msg-mode').onchange = () => run('Messages mode saved', () => A('/api/admin/settings', { method: 'POST', body: JSON.stringify({ messages_mode: $('msg-mode').value }) }));
+  $('n-ai').onclick = async () => {
+    const b = $('n-ai'); b.disabled = true; b.textContent = '✨ Writing…';
+    try {
+      const r = await A('/api/admin/ai/caption', { method: 'POST', body: JSON.stringify({ title: $('n-title').value, description: $('n-desc').value, type: $('n-type').value }) });
+      $('n-desc').value = r.text; toast('AI text ready — edit if needed');
+    } catch (e) { toast(e.message, true); }
+    finally { b.disabled = false; b.textContent = '✨ Polish text with AI'; }
+  };
+
   function renderCheckpoints() {
     $('cplist').replaceChildren(...state.checkpoints.map((c) => {
       const km = el('input', { value: c.route_m != null ? (c.route_m / 1000).toFixed(2) : '', inputmode: 'decimal', style: 'max-width:90px' });
@@ -178,12 +209,12 @@
   function renderMap() {
     if (!map) return;
     trackLayer.clearLayers();
-    for (const seg of state.track) L.polyline(seg, { color: '#34D399', weight: 4 }).addTo(trackLayer);
+    for (const seg of state.track) L.polyline(seg, { color: '#E4572E', weight: 4 }).addTo(trackLayer);
     if (meLayer) meLayer.remove();
     const lr = state.last_received;
     if (lr) {
-      meLayer = L.circleMarker([lr.lat, lr.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#34D399', fillOpacity: 1 }).addTo(map);
-      if (lr.acc) L.circle([lr.lat, lr.lon], { radius: lr.acc, color: '#34D399', weight: 1, fillOpacity: 0.08 }).addTo(trackLayer);
+      meLayer = L.circleMarker([lr.lat, lr.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#E4572E', fillOpacity: 1 }).addTo(map);
+      if (lr.acc) L.circle([lr.lat, lr.lon], { radius: lr.acc, color: '#E4572E', weight: 1, fillOpacity: 0.08 }).addTo(trackLayer);
     }
   }
 
@@ -193,6 +224,7 @@
       if (!$('n-type').options.length) $('n-type').replaceChildren(...state.journal_types.map((t) => el('option', { value: t, text: t.replace('_', ' ') }))); $('n-type').value = 'note';
       renderGps(); renderStats(); renderCheckpoints(); renderMap();
       await renderJournal();
+      await renderMessages();
     } catch (e) { if (e.status === 401) showLogin(); else toast(`Refresh failed: ${e.message}`, true); }
   }
 
@@ -222,7 +254,7 @@
       map = makeMap('adm-map', cfg);
       trackLayer = L.layerGroup().addTo(map);
       const route = await api('/api/public/route');
-      if (route.available) { routeLayer = L.polyline(route.points.map((p) => [p[0], p[1]]), { color: '#F8C56C', weight: 2, dashArray: '5 6' }).addTo(map); map.fitBounds(routeLayer.getBounds()); }
+      if (route.available) { routeLayer = L.polyline(route.points.map((p) => [p[0], p[1]]), { color: '#2B7BB9', weight: 3, dashArray: '5 6' }).addTo(map); map.fitBounds(routeLayer.getBounds()); }
     }
     await refresh();
   }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>HK62 — Hong Kong Island in One Day</title>
   <meta name="description" content="%OG_DESC%">
-  <meta name="theme-color" content="#0B1923">
+  <meta name="theme-color" content="#2B7BB9">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="HK Around">
   <meta property="og:title" content="HK62 — Hong Kong Island in One Day">
@@ -19,6 +19,7 @@
   <meta name="twitter:description" content="%OG_DESC%">
   <meta name="twitter:image" content="%OG_IMAGE%">
   <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/nunito/index.css">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -26,15 +27,21 @@
   <div id="demo-banner" class="demo-banner" hidden>DEMO MODE — simulated test data, not a real expedition</div>
   <header class="top">
     <a class="brand" href="/" aria-label="HK62 home">
-      <span class="logo">HK<b>62</b></span>
+      <span class="logo"><span>HK</span><b>62</b></span>
       <span class="brand-text">
-        <span class="title">Hong Kong Island in One Day</span>
-        <span class="sub">One Island. One Day. One Challenge. · 12 Dec 2026</span>
+        <span class="kicker">Hong Kong Island · Coastal Trail</span>
+        <span class="title" data-i="title">Hong Kong Island in One Day</span>
       </span>
     </a>
-    <div class="status-wrap">
-      <span id="status" class="pill">Loading…</span>
+    <div class="top-right">
+      <div class="lang" role="group" aria-label="Language">
+        <button data-lang="en">EN</button><button data-lang="ru">RU</button><button data-lang="zh">中</button>
+      </div>
+    </div>
+    <div class="status-row">
+      <span id="status" class="pill">…</span>
       <span id="live-badge" class="pill ghost" hidden></span>
+      <span class="muted small sub-line"><span data-i="sub"></span> · <span data-i="date"></span></span>
     </div>
   </header>
 
@@ -42,79 +49,104 @@
     <section class="map-col">
       <div id="map" class="map" role="region" aria-label="Map of the route around Hong Kong Island"></div>
       <div class="map-tools">
-        <button id="btn-fit" class="chip">Whole route</button>
-        <button id="btn-follow" class="chip">Latest position</button>
+        <button id="btn-fit" class="chip" data-i="whole_route"></button>
+        <button id="btn-follow" class="chip chip-hot" data-i="latest"></button>
+        <button id="btn-layer" class="chip" data-i="layer_terrain"></button>
       </div>
       <div id="freshness" class="freshness" hidden></div>
     </section>
 
     <section class="panel">
       <div id="countdown" class="card countdown" hidden>
-        <div class="eyebrow">Start in</div>
+        <div class="eyebrow" data-i="start_in"></div>
         <div id="countdown-value" class="countdown-value">—</div>
-        <div class="muted">Planned start 04:00 HKT · Pok Fu Lam · counter-clockwise</div>
+        <div class="muted" data-i="planned_start"></div>
       </div>
 
       <div id="finish-card" class="card finish-card" hidden></div>
 
-      <div class="progress-card card">
+      <div class="card progress-card">
         <div class="progress-head">
           <div>
-            <div class="eyebrow">Route progress</div>
+            <div class="eyebrow" data-i="route_progress"></div>
             <div class="big"><span id="pct">0</span><small>%</small></div>
           </div>
           <div class="right">
-            <div class="eyebrow">Remaining</div>
             <div class="mid" id="remaining">—</div>
+            <div class="eyebrow" data-i="remaining"></div>
           </div>
         </div>
-        <div class="bar"><div id="bar-fill" class="bar-fill"></div><div id="bar-cps" class="bar-cps"></div></div>
-        <div class="muted small" id="progress-note">Confirmed progress along the original GPX route.</div>
+        <div class="bar" id="bar"></div>
+        <div class="muted small" id="progress-note"></div>
       </div>
 
       <div class="stats">
-        <div class="stat"><div class="label">Distance walked</div><div class="val" id="s-dist">—</div><div class="hint">recorded GPS</div></div>
-        <div class="stat"><div class="label">Planned distance</div><div class="val" id="s-plan">—</div><div class="hint">full island loop</div></div>
-        <div class="stat"><div class="label">Elapsed</div><div class="val" id="s-elapsed">—</div><div class="hint" id="s-started">not started</div></div>
-        <div class="stat"><div class="label">Moving time</div><div class="val" id="s-moving">—</div><div class="hint">from GPS</div></div>
-        <div class="stat"><div class="label">Avg speed</div><div class="val" id="s-speed">—</div><div class="hint" id="s-speed-h">moving</div></div>
-        <div class="stat"><div class="label">Finish</div><div class="val" id="s-eta">—</div><div class="hint" id="s-eta-h">Estimated</div></div>
-        <div class="stat"><div class="label">Elevation gain</div><div class="val" id="s-elev">—</div><div class="hint" id="s-elev-h">route, from GPX</div></div>
-        <div class="stat"><div class="label">Last update</div><div class="val" id="s-last">—</div><div class="hint" id="s-last-h">—</div></div>
+        <div class="stat c1"><div class="label" data-i="dist"></div><div class="val" id="s-dist">—</div><div class="hint" data-i="dist_h"></div></div>
+        <div class="stat c2"><div class="label" data-i="elapsed"></div><div class="val" id="s-elapsed">—</div><div class="hint" id="s-started"></div></div>
+        <div class="stat c3"><div class="label" data-i="speed"></div><div class="val" id="s-speed">—</div><div class="hint" id="s-speed-h"></div></div>
+        <div class="stat c4"><div class="label" data-i="finish"></div><div class="val" id="s-eta">—</div><div class="hint" id="s-eta-h"></div></div>
+        <div class="stat c5"><div class="label" data-i="moving"></div><div class="val" id="s-moving">—</div><div class="hint" data-i="moving_h"></div></div>
+        <div class="stat c6"><div class="label" data-i="elev"></div><div class="val" id="s-elev">—</div><div class="hint" id="s-elev-h"></div></div>
+        <div class="stat c7"><div class="label" data-i="plan"></div><div class="val" id="s-plan">—</div><div class="hint" data-i="plan_h"></div></div>
+        <div class="stat c8"><div class="label" data-i="last"></div><div class="val" id="s-last">—</div><div class="hint" id="s-last-h"></div></div>
       </div>
 
-      <div class="card stage-card">
-        <div class="eyebrow">Current stage</div>
+      <div class="card stage-card" id="stage-card">
+        <div class="eyebrow" data-i="current_stage"></div>
         <div class="stage-title" id="stage-title">—</div>
         <div class="muted" id="stage-route"></div>
         <div class="next" id="next-cp"></div>
       </div>
 
+      <div class="card cheer-card">
+        <div class="card-head"><h2 data-i="cheer_title"></h2></div>
+        <p class="muted small" data-i="cheer_sub"></p>
+        <div class="cheers" id="cheers"></div>
+      </div>
+
+      <div class="card" id="msg-card">
+        <div class="card-head"><h2 data-i="msg_title"></h2></div>
+        <form id="msg-form" class="msg-form" autocomplete="off">
+          <input id="msg-name" maxlength="40" data-ph="msg_name">
+          <textarea id="msg-text" maxlength="280" rows="2" data-ph="msg_text" required></textarea>
+          <div class="msg-row"><span class="muted small" id="msg-count">0/280</span><button class="btn primary" data-i="msg_send"></button></div>
+        </form>
+        <div id="msg-status" class="muted small"></div>
+        <div id="messages" class="messages"></div>
+      </div>
+
       <div class="card">
-        <div class="card-head"><h2>Expedition stages</h2><span class="muted small">target times HKT</span></div>
+        <div class="card-head"><h2 data-i="places"></h2></div>
+        <div id="places" class="places"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2 data-i="stages"></h2><span class="muted small" data-i="target_times"></span></div>
         <ol id="stages" class="stages"></ol>
       </div>
 
       <div class="card">
-        <div class="card-head"><h2>Expedition journal</h2></div>
-        <div id="journal" class="journal"><p class="muted">No entries yet.</p></div>
+        <div class="card-head"><h2 data-i="journal"></h2></div>
+        <div id="journal" class="journal"></div>
       </div>
 
       <div class="actions">
-        <button id="btn-share" class="btn primary">Share Expedition</button>
-        <button id="btn-route" class="btn">View whole route</button>
+        <button id="btn-share" class="btn primary" data-i="share"></button>
+        <button id="btn-route" class="btn" data-i="view_route"></button>
       </div>
 
       <footer class="foot">
-        <p>Personal challenge by Artem — not an official event. Live position is shown with a delay and hidden near the start/finish for privacy.</p>
+        <p data-i="foot1"></p>
         <p id="route-attrib" class="muted small"></p>
-        <p class="muted small">Powered by HK Around.</p>
+        <p class="muted small">HK Around · <a href="/admin" rel="nofollow">·</a></p>
       </footer>
     </section>
   </main>
 
-  <dialog id="lightbox" class="lightbox"><img alt=""><button class="chip close" aria-label="Close">Close</button></dialog>
+  <dialog id="lightbox" class="lightbox"><img alt=""><button class="chip close" aria-label="Close">✕</button></dialog>
+  <div id="floaters" class="floaters" aria-hidden="true"></div>
   <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/i18n.js"></script>
   <script src="/common.js"></script>
   <script src="/app.js"></script>
 </body>

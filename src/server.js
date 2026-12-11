@@ -8,6 +8,9 @@ const sharp = require('sharp');
 const { config, validateConfig } = require('./config');
 const { Service, JOURNAL_TYPES } = require('./service');
 const geo = require('./geo');
+const { AI } = require('./ai');
+const { Social, CHEER_EMOJI } = require('./social');
+const { startBackups } = require('./backup');
 
 // ---------------------------------------------------------------- helpers
 function safeEqual(a, b) {
@@ -35,18 +38,21 @@ const numOrNull = (v) => (v === undefined || v === null || v === '' ? null : Num
 
 function createApp(cfg = config) {
   const svc = new Service(cfg);
+  const ai = new AI(cfg, svc.db);
+  const social = new Social(cfg, svc.db, svc.settings);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', cfg.trustProxy);
 
-  const tileHost = (() => { try { return new URL(cfg.tileUrl.replace('{s}', 'a').replace(/\{[^}]+\}/g, '0')).hostname.replace(/^a\./, '*.'); } catch { return '*'; } })();
+  const hostOf = (u) => { try { return 'https://' + new URL(u.replace('{s}', 'a').replace(/\{[^}]+\}/g, '0')).hostname.replace(/^a\./, '*.'); } catch { return ''; } };
+  const tileHost = [hostOf(cfg.tileUrl), hostOf(cfg.topoTileUrl)].filter(Boolean).join(' ');
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)',
-      'Content-Security-Policy': `default-src 'self'; img-src 'self' data: blob: https://${tileHost}; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+      'Content-Security-Policy': `default-src 'self'; img-src 'self' data: blob: ${tileHost}; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
     });
     if (cfg.prod && req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
     next();
@@ -135,7 +141,35 @@ function createApp(cfg = config) {
   });
   app.get('/api/public/journal', publicLimiter, (req, res) => { res.set('Cache-Control', 'public, max-age=10'); res.json(svc.journal({ isPublic: true })); });
   app.get('/api/public/config', (req, res) => {
-    res.json({ tileUrl: cfg.tileUrl, tileAttribution: cfg.tileAttribution, tileSubdomains: cfg.tileSubdomains, demo: cfg.demo, plannedStart: cfg.plannedStart, participant: cfg.participant, publicUrl: cfg.publicUrl });
+    res.json({ tileUrl: cfg.tileUrl, tileAttribution: cfg.tileAttribution, tileSubdomains: cfg.tileSubdomains, topoTileUrl: cfg.topoTileUrl, topoAttribution: cfg.topoAttribution, demo: cfg.demo, plannedStart: cfg.plannedStart, participant: cfg.participant, publicUrl: cfg.publicUrl, ai: ai.enabled(), messages: social.mode(), cheerEmoji: CHEER_EMOJI });
+  });
+
+  // ---------------------------------------------------------------- audience (never touches GPS ingestion)
+  const cheerLimiter = rateLimiter({ windowMs: 10000, max: 5, name: 'cheer' });
+  const msgLimiter = rateLimiter({ windowMs: 60000, max: 5, name: 'message' });
+  const aiLimiter = rateLimiter({ windowMs: 60000, max: 12, name: 'ai' });
+  const smallJson = express.json({ limit: '4kb' });
+  app.get('/api/public/social', publicLimiter, (req, res) => {
+    res.set('Cache-Control', 'public, max-age=5');
+    res.json({ cheers: social.cheers(), messages: social.publicList(), mode: social.mode() });
+  });
+  app.post('/api/public/cheer', cheerLimiter, smallJson, (req, res) => {
+    try { social.cheer(req.body && req.body.emoji); res.json({ ok: true, cheers: social.cheers() }); }
+    catch (e) { res.status(400).json({ error: e.message }); }
+  });
+  app.post('/api/public/message', msgLimiter, smallJson, (req, res) => {
+    try { const r = social.post(req.body || {}, req.ip); res.json({ ok: true, ...r }); }
+    catch (e) { res.status(e.status || 400).json(e.silent ? { ok: true } : { error: e.message }); }
+  });
+  app.get('/api/public/poi/:id/ai', aiLimiter, async (req, res) => {
+    const poi = (svc.pois || []).find((p) => p.id === req.params.id);
+    if (!poi) return res.status(404).json({ error: 'Not found' });
+    const lang = ['en', 'ru', 'zh'].includes(req.query.lang) ? req.query.lang : 'en';
+    try {
+      const r = await ai.poiStory(poi, lang);
+      if (!r) return res.status(503).json({ error: 'AI unavailable' });
+      res.set('Cache-Control', 'public, max-age=3600').json({ text: r.text });
+    } catch { res.status(503).json({ error: 'AI unavailable' }); }
   });
 
   // ---------------------------------------------------------------- admin auth
@@ -279,6 +313,22 @@ function createApp(cfg = config) {
   });
   admin.delete('/journal/:id', (req, res) => { const ok = svc.deleteJournal(Number(req.params.id)); res.status(ok ? 200 : 404).json({ ok }); });
 
+  admin.get('/messages', (req, res) => res.json({ mode: social.mode(), cheers: social.cheers(), messages: social.adminList() }));
+  admin.put('/messages/:id', (req, res) => {
+    const b = req.body || {};
+    const ok = social.update(Number(req.params.id), { hidden: b.hidden, reply: b.reply, block: !!b.block });
+    res.status(ok ? 200 : 404).json({ ok });
+  });
+  admin.post('/ai/caption', async (req, res) => {
+    const b = req.body || {};
+    const st = svc.buildState({ isPublic: false });
+    const ctx = `walked ${(st.stats.distance_m / 1000).toFixed(1)} km, stage ${st.current_stage ? st.current_stage.title : 'n/a'}, status ${st.expedition.status}`;
+    const text = await ai.caption({ title: String(b.title || '').slice(0, 140), description: String(b.description || '').slice(0, 1000), type: String(b.type || 'note').slice(0, 20), context: ctx, lang: b.lang });
+    if (!text) return res.status(503).json({ error: ai.enabled() ? `AI unavailable (${ai.lastError || 'limit'})` : 'AI not configured (OPENROUTER_API_KEY)' });
+    res.json({ text });
+  });
+  admin.get('/ai/status', async (req, res) => res.json({ enabled: ai.enabled(), lastError: ai.lastError, models: cfg.openrouterModels }));
+
   admin.put('/checkpoints/:id', (req, res) => {
     const cp = svc.db.prepare('SELECT * FROM checkpoints WHERE id = ?').get(Number(req.params.id));
     if (!cp) return res.status(404).json({ error: 'Not found' });
@@ -306,6 +356,7 @@ function createApp(cfg = config) {
     const b = req.body;
     if (b.public_delay_min !== undefined) { const v = Number(b.public_delay_min); if (!(v >= 0 && v <= 240)) return res.status(400).json({ error: 'Delay must be 0–240 min' }); svc.settings.set('public_delay_min', v); }
     if (b.privacy_radius_m !== undefined) { const v = Number(b.privacy_radius_m); if (!(v >= 0 && v <= 5000)) return res.status(400).json({ error: 'Radius must be 0–5000 m' }); svc.settings.set('privacy_radius_m', v); }
+    if (b.messages_mode !== undefined) { if (!['open', 'moderated', 'off'].includes(b.messages_mode)) return res.status(400).json({ error: 'Invalid mode' }); svc.settings.set('messages_mode', b.messages_mode); }
     if (b.public_track_source !== undefined) { if (!['live', 'imported'].includes(b.public_track_source)) return res.status(400).json({ error: 'Invalid source' }); svc.settings.set('public_track_source', b.public_track_source); }
     svc.invalidate();
     res.json({ ok: true });
@@ -369,6 +420,7 @@ function createApp(cfg = config) {
 
   // ---------------------------------------------------------------- static
   app.use('/uploads', express.static(cfg.uploadsDir, { maxAge: '7d', index: false, dotfiles: 'deny' }));
+  app.use('/vendor/nunito', express.static(path.dirname(require.resolve('@fontsource-variable/nunito/package.json')), { maxAge: '30d' }));
   app.use('/vendor/leaflet', express.static(path.join(path.dirname(require.resolve('leaflet/package.json')), 'dist'), { maxAge: '7d' }));
 
   // OG image: route silhouette rendered from the GPX
@@ -403,6 +455,8 @@ function createApp(cfg = config) {
   });
 
   app.locals.svc = svc;
+  app.locals.ai = ai;
+  app.locals.social = social;
   return app;
 }
 
@@ -419,14 +473,14 @@ async function renderOg(svc) {
     path = pts.map((p, i) => `${i ? 'L' : 'M'}${(ox + (p.lon - minLon) * k * s).toFixed(1)},${(oy + (maxLat - p.lat) * s).toFixed(1)}`).join(' ');
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-  <rect width="100%" height="100%" fill="#0B1923"/>
-  <rect x="610" y="55" width="560" height="520" rx="18" fill="#102E3D"/>
-  <path d="${path}" fill="#284B43" fill-opacity="0.55" stroke="#F8C56C" stroke-width="5" stroke-dasharray="14 10" stroke-linejoin="round"/>
-  <text x="70" y="190" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="120" fill="#F1F5F9">HK<tspan fill="#34D399">62</tspan></text>
-  <text x="74" y="265" font-family="DejaVu Sans, Arial, sans-serif" font-size="40" fill="#F1F5F9">Hong Kong Island in One Day</text>
-  <text x="74" y="325" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="#94A3B8">One Island. One Day. One Challenge.</text>
-  <text x="74" y="470" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#34D399">12 December 2026 · 04:00 HKT</text>
-  <text x="74" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" fill="#94A3B8">${svc.route ? (svc.route.total / 1000).toFixed(1) : '62'} km coastal loop · live tracking</text>
+  <rect width="100%" height="100%" fill="#EEF7F3"/>
+  <rect x="610" y="55" width="560" height="520" rx="28" fill="#DDF0F2"/>
+  <path d="${path}" fill="#8DB83F" fill-opacity="0.55" stroke="#E4572E" stroke-width="6" stroke-dasharray="2 12" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="70" y="190" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="120" fill="#2B7BB9">HK<tspan fill="#F6B93B">62</tspan></text>
+  <text x="74" y="265" font-family="DejaVu Sans, Arial, sans-serif" font-size="40" fill="#173A52">Hong Kong Island in One Day</text>
+  <text x="74" y="325" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="#5E7C8E">One Island. One Day. One Challenge.</text>
+  <text x="74" y="470" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#2E9E5B">12 December 2026 · 04:00 HKT</text>
+  <text x="74" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" fill="#5E7C8E">${svc.route ? (svc.route.total / 1000).toFixed(1) : '62'} km coastal loop · live tracking</text>
 </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
@@ -444,6 +498,9 @@ if (require.main === module) {
   }
   const app = createApp(config);
   if (config.demo) require('./demo').startDemo(app.locals.svc);
+  startBackups(app.locals.svc.db, config.dataDir, config.backupKeep);
+  process.on('uncaughtException', (e) => console.error('[uncaught]', e));
+  process.on('unhandledRejection', (e) => console.error('[unhandled]', e));
   const server = app.listen(config.port, config.host, () => console.log(`HK Around listening on :${config.port}${config.demo ? ' (DEMO MODE — test data)' : ''}`));
   const stop = () => { server.close(() => { app.locals.svc.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);

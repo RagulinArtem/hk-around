@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0B1923">
+  <meta name="theme-color" content="#2B7BB9">
   <title>HK62 · Admin</title>
   <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/nunito/index.css">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="admin">
   <div id="demo-banner" class="demo-banner" hidden>DEMO MODE — simulated test data</div>
   <header class="top">
-    <a class="brand" href="/"><span class="logo">HK<b>62</b></span><span class="brand-text"><span class="title">Expedition control</span><span class="sub" id="hdr-sub">admin</span></span></a>
+    <a class="brand" href="/"><span class="logo"><span>HK</span><b>62</b></span><span class="brand-text"><span class="title">Expedition control</span><span class="sub" id="hdr-sub">admin</span></span></a>
     <div class="status-wrap"><span id="status" class="pill">—</span></div>
   </header>
 
@@ -76,9 +77,16 @@
         <label>Video / external link (https) <input id="n-url" type="url" placeholder="https://…"></label>
         <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="n-loc" checked style="width:auto"> Attach last GPS position</label>
         <input type="hidden" id="n-id">
+        <button class="mini ai" type="button" id="n-ai">✨ Polish text with AI</button>
         <div class="row"><button class="bigbtn go" id="n-save">Save entry</button><button class="bigbtn" type="button" id="n-cancel" hidden>Cancel edit</button></div>
       </div>
     </form>
+
+    <div class="card">
+      <div class="card-head"><h2>Messages from viewers <span class="badge" id="msg-badge">0</span></h2><span class="muted small" id="cheer-sum"></span></div>
+      <div class="row" style="margin-bottom:8px"><label>Mode <select id="msg-mode"><option value="open">Open (visible at once, you can hide)</option><option value="moderated">Moderated (you approve)</option><option value="off">Closed</option></select></label></div>
+      <div id="msglist"></div>
+    </div>
 
     <div class="card">
       <div class="card-head"><h2>Journal</h2><a class="small" href="/api/admin/export-journal">Export JSON</a></div>
