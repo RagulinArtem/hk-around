@@ -1,9 +1,9 @@
 'use strict';
 // Discover layer: curated stories (code) + admin/personal + generated stories (DB), with validation.
-const CURATED = require('./stories').concat(require('./moments'));
+const CURATED = require('./stories').concat(require('./moments'), require('./jokes')).map((s) => ({ ...s, title: Object.fromEntries(Object.entries(s.title).filter(([, v]) => v)), body: Object.fromEntries(Object.entries(s.body).filter(([, v]) => v)) }));
 const geo = require('./geo');
 
-const KINDS = ['legend', 'history', 'stat', 'nature', 'food', 'tip', 'guide', 'personal', 'ai'];
+const KINDS = ['legend', 'history', 'stat', 'nature', 'food', 'tip', 'guide', 'personal', 'ai', 'joke'];
 const LANGS = ['en', 'ru', 'zh'];
 const clean = (s, max) => (typeof s === 'string' ? s.replace(/[\u0000-\u0009\u000B-\u001F\u007F‪-‮⁦-⁩]/g, '').trim().slice(0, max) : '');
 

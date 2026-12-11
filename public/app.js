@@ -6,7 +6,7 @@
   const POLL_MS = 25000;
   const DEFAULT_CP = ['Aberdeen', 'Stanley', 'Tai Tam Reservoir', "Dragon's Back", 'Big Wave Bay', 'Chai Wan', 'North Point', 'Central', 'Finish — Pok Fu Lam'];
   const POI_ICON = { cyberport: 'lightbulb', 'waterfall-bay': 'droplets', aberdeen: 'sailboat', 'deep-water-bay': 'fish', 'repulse-bay': 'umbrella', stanley: 'landmark', 'tai-tam': 'bridge', 'dragons-back': 'mountain', 'big-wave-bay': 'waves', 'chai-wan': 'building-2', 'shau-kei-wan': 'castle', 'quarry-bay': 'building-2', 'north-point': 'tram-front', 'causeway-bay': 'star', 'wan-chai': 'flower-2', central: 'ferris-wheel', 'sai-ying-pun': 'utensils-crossed', 'kennedy-town': 'sunset' };
-  const KIND = { legend: ['scroll', '#7C5CFF'], history: ['book-open', '#2B7BB9'], stat: ['chart-column', '#F39237'], nature: ['leaf', '#2E9E5B'], food: ['soup', '#E4572E'], tip: ['lightbulb', '#E3B505'], guide: ['info', '#16A3A3'], personal: ['heart', '#EC6FA0'], ai: ['sparkles', '#7C5CFF'] };
+  const KIND = { legend: ['scroll', '#7C5CFF'], history: ['book-open', '#2B7BB9'], stat: ['chart-column', '#F39237'], nature: ['leaf', '#2E9E5B'], food: ['soup', '#E4572E'], tip: ['lightbulb', '#E3B505'], guide: ['info', '#16A3A3'], personal: ['heart', '#EC6FA0'], ai: ['sparkles', '#7C5CFF'], joke: ['star', '#FF5D8F'] };
   let storiesData = [], storyKind = 'all', storyStage = 'all', storiesMore = false, lastPassM = null, storiesOn = true, avatarUrl = null;
   const safe = (fn) => { try { fn(); } catch (e) { console.error(e); } };
 
@@ -15,6 +15,7 @@
   if (cfg.demo) $('demo-banner').hidden = false;
 
   const map = makeMap('map', cfg);
+  window.HK_MAP = map;
   const layers = { stages: L.layerGroup().addTo(map), track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), stories: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map), me: null };
   let route = null, state = null, social = null, journal = [], routeBounds = null, firstFit = true;
   const poiMarkers = new Map();
@@ -450,6 +451,7 @@
     floatEmoji(e, btn);
     if (navigator.vibrate) navigator.vibrate(15);
     const n = btn.querySelector('.cheer-n'); n.textContent = String(Number(n.textContent) + 1);
+    try { window.dispatchEvent(new CustomEvent('hk:cheer', { detail: e })); } catch { /* ignore */ }
     try { const r = await api('/api/public/cheer', { method: 'POST', body: JSON.stringify({ emoji: e }) }); if (social) social.cheers = r.cheers; } catch { /* rate-limited: fine */ }
   }
   function renderMessages() {
@@ -495,6 +497,7 @@
       try { journal = await api('/api/public/journal'); } catch { /* keep old */ }
       renderAll();
       safe(checkPassing);
+      try { window.dispatchEvent(new CustomEvent('hk:state', { detail: state })); } catch { /* old browser */ }
       if (firstFit) { firstFit = false; fitRoute(); drawPois(); }
     } catch {
       const fr = $('freshness'); fr.hidden = false; fr.textContent = t('conn'); fr.className = 'freshness stale';
