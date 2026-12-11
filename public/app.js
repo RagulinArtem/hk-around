@@ -205,6 +205,7 @@
       el('div', null,
         el('b', { text: I.tr(st.title) }),
         el('p', { text: I.tr(st.body) }),
+        st.img ? el('img', { class: 'entry-photo', src: st.img.replace(/\.jpg$/, '_t.jpg'), alt: '', loading: 'lazy', onclick: () => { lb.querySelector('img').src = st.img; lb.showModal(); } }) : null,
         st.photo ? el('img', { class: 'entry-photo', src: `/uploads/thumb_${st.photo}`, alt: '', loading: 'lazy', onclick: () => { lb.querySelector('img').src = `/uploads/${st.photo}`; lb.showModal(); } }) : null,
         el('div', { class: 'row', style: 'justify-content:flex-start;gap:12px' },
           badge ? el('span', { class: 'src', style: 'flex:none', text: badge }) : null,
@@ -221,7 +222,8 @@
     }));
     const list = storiesData.filter((s) => storyKind === 'all' || s.kind === storyKind);
     // newest generated/personal first, then curated in walking order
-    const order = list.slice().sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+    const rank = (s) => (s.kind === 'personal' ? 2 : s.source === 'ai' ? 1 : 0);
+    const order = list.slice().sort((a, b) => rank(b) - rank(a) || (b.created_at || 0) - (a.created_at || 0));
     const shown = order.slice(0, storiesMore ? 60 : 6).map(storyNode);
     if (!storiesMore && order.length > 6) shown.push(el('button', { class: 'chip', type: 'button', style: 'margin-top:8px', text: `+${order.length - 6}`, onclick: () => { storiesMore = true; renderStories(); } }));
     $('stories').replaceChildren(...(order.length ? shown : [el('p', { class: 'muted small', text: t('stories_none') })]));
@@ -232,7 +234,7 @@
       const [ic, col] = KIND[st.kind] || KIND.tip;
       const icon = L.divIcon({ className: 'story-pin', html: `<span style="--c:${col}">${ICON(ic, col, 14)}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
       L.marker([st.lat, st.lon], { icon, keyboard: false, zIndexOffset: 100 })
-        .bindPopup(() => el('div', { class: 'story-card-pop' }, el('b', { text: I.tr(st.title) }), el('p', { text: I.tr(st.body) })), { maxWidth: 290 })
+        .bindPopup(() => el('div', { class: 'story-card-pop' }, st.img ? el('img', { src: st.img.replace(/\.jpg$/, '_t.jpg'), alt: '', style: 'width:100%;border-radius:10px;margin-bottom:6px;cursor:zoom-in', onclick: () => { lb.querySelector('img').src = st.img; lb.showModal(); } }) : null, el('b', { text: I.tr(st.title) }), el('p', { text: I.tr(st.body) })), { maxWidth: 290 })
         .addTo(layers.stories);
     }
   }

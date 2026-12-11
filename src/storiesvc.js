@@ -1,6 +1,6 @@
 'use strict';
 // Discover layer: curated stories (code) + admin/personal + generated stories (DB), with validation.
-const CURATED = require('./stories');
+const CURATED = require('./stories').concat(require('./moments'));
 const geo = require('./geo');
 
 const KINDS = ['legend', 'history', 'stat', 'nature', 'food', 'tip', 'guide', 'personal', 'ai'];
@@ -48,7 +48,7 @@ class Stories {
 
   publicList(progressM, started) {
     const hidden = this.hiddenCurated();
-    const cur = CURATED.filter((s) => !hidden.has(s.id)).map((s) => ({ id: s.id, kind: s.kind, lat: s.lat, lon: s.lon, title: s.title, body: s.body, link: s.link || null, source: 'curated' }));
+    const cur = CURATED.filter((s) => !hidden.has(s.id)).map((s) => ({ id: s.id, kind: s.kind, lat: s.lat, lon: s.lon, title: s.title, body: s.body, link: s.link || null, img: s.img || null, source: s.kind === 'personal' ? 'personal' : 'curated' }));
     const rows = this.db.prepare('SELECT * FROM stories WHERE hidden = 0 ORDER BY created_at').all()
       .filter((r) => r.unlock_m == null || (started && progressM >= r.unlock_m - 2500))
       .map((r) => { const o = this.rowOut(r); delete o.hidden; delete o.unlock_m; return o; });
@@ -57,7 +57,7 @@ class Stories {
 
   adminList() {
     const hidden = this.hiddenCurated();
-    return CURATED.map((s) => ({ ...s, source: 'curated', hidden: hidden.has(s.id) }))
+    return CURATED.map((s) => ({ ...s, source: s.kind === 'personal' ? 'personal' : 'curated', hidden: hidden.has(s.id) }))
       .concat(this.db.prepare('SELECT * FROM stories ORDER BY created_at DESC LIMIT 1000').all().map((r) => this.rowOut(r)));
   }
 
@@ -76,4 +76,4 @@ class Stories {
   }
 }
 
-module.exports = { Stories, KINDS, GUIDES: CURATED.GUIDES };
+module.exports = { Stories, KINDS, GUIDES: require('./stories').GUIDES };
