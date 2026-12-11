@@ -36,9 +36,33 @@ class LiveGen {
     return r.points[i];
   }
 
+  // fill missing languages (mostly zh for curated stories and personal moments)
+  async translate() {
+    const todo = this.stories.missingLangs(5);
+    if (!todo.length) return 0;
+    const payload = todo.map((s) => ({ id: s.id, title: s.title, body: s.body }));
+    const r = await this.ai.complete([
+      { role: 'system', content: 'You are a precise translator for a public travel map about Hong Kong Island. Translate faithfully, keep names of places, keep it short. Output JSON only.' },
+      { role: 'user', content: `For each item fill in every missing language among en (English), ru (Russian), zh (Traditional Chinese as used in Hong Kong), translating from the languages present. Return {"items":[{"id":"","title":{"en":"","ru":"","zh":""},"body":{"en":"","ru":"","zh":""}}]}. Items: ${JSON.stringify(payload)}` },
+    ], { maxTokens: 2600, timeoutMs: 60000, json: true });
+    if (!r) return 0;
+    let items = [];
+    try { items = JSON.parse(r.text.replace(/^```(json)?|```$/g, '')).items || []; } catch { return 0; }
+    const ids = new Set(todo.map((t) => t.id));
+    let n = 0;
+    for (const it of items) {
+      if (!it || !ids.has(it.id) || !it.title || !it.body) continue;
+      this.ai.store(`tr:${it.id}`, { text: JSON.stringify({ title: it.title, body: it.body }), model: r.model });
+      n++;
+    }
+    this.translated = (this.translated || 0) + n;
+    return n;
+  }
+
   async tick() {
     if (this.busy) return; this.busy = true;
     try {
+      try { await this.translate(); } catch (e) { console.warn('[livegen] translate', e.message); }
       const st = this.svc.buildState({ isPublic: true });
       const e = st.expedition || {};
       if (e.finished_at) return;

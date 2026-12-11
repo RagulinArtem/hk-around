@@ -53,6 +53,7 @@
         <button id="btn-follow" class="chip chip-hot" data-i="latest"></button>
         <button id="btn-layer" class="chip" data-i="layer_terrain"></button>
         <button id="btn-stories" class="chip" data-i="layer_stories"></button>
+        <button id="btn-bell" class="chip" title="Alerts">🔔</button>
       </div>
       <div id="freshness" class="freshness" hidden></div>
     </section>
@@ -125,6 +126,8 @@
       <div class="card" id="discover-card">
         <div class="card-head"><h2 data-i="discover"></h2><button class="chip dice" id="btn-dice" data-i="random"></button></div>
         <div class="kinds" id="kinds"></div>
+        <div class="kinds stages-f" id="stagesf"></div>
+        <div id="upnext" class="upnext"></div>
         <div id="stories"></div>
       </div>
 
@@ -168,5 +171,6 @@
   <script src="/i18n.js"></script>
   <script src="/common.js"></script>
   <script src="/app.js"></script>
+  <div id="passing" class="passing" hidden role="status" aria-live="polite"></div>
 </body>
 </html>

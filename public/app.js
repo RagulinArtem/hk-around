@@ -7,7 +7,7 @@
   const DEFAULT_CP = ['Aberdeen', 'Stanley', 'Tai Tam Reservoir', "Dragon's Back", 'Big Wave Bay', 'Chai Wan', 'North Point', 'Central', 'Finish — Pok Fu Lam'];
   const POI_ICON = { cyberport: 'lightbulb', 'waterfall-bay': 'droplets', aberdeen: 'sailboat', 'deep-water-bay': 'fish', 'repulse-bay': 'umbrella', stanley: 'landmark', 'tai-tam': 'bridge', 'dragons-back': 'mountain', 'big-wave-bay': 'waves', 'chai-wan': 'building-2', 'shau-kei-wan': 'castle', 'quarry-bay': 'building-2', 'north-point': 'tram-front', 'causeway-bay': 'star', 'wan-chai': 'flower-2', central: 'ferris-wheel', 'sai-ying-pun': 'utensils-crossed', 'kennedy-town': 'sunset' };
   const KIND = { legend: ['scroll', '#7C5CFF'], history: ['book-open', '#2B7BB9'], stat: ['chart-column', '#F39237'], nature: ['leaf', '#2E9E5B'], food: ['soup', '#E4572E'], tip: ['lightbulb', '#E3B505'], guide: ['info', '#16A3A3'], personal: ['heart', '#EC6FA0'], ai: ['sparkles', '#7C5CFF'] };
-  let storiesData = [], storyKind = 'all', storiesMore = false, storiesOn = true, avatarUrl = null;
+  let storiesData = [], storyKind = 'all', storyStage = 'all', storiesMore = false, lastPassM = null, storiesOn = true, avatarUrl = null;
   const safe = (fn) => { try { fn(); } catch (e) { console.error(e); } };
 
   let cfg = { tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', tileAttribution: '&copy; OpenStreetMap contributors' };
@@ -220,14 +220,18 @@
       b.append(document.createTextNode(k === 'all' ? t('all') : t('k_' + k)));
       return b;
     }));
-    const list = storiesData.filter((s) => storyKind === 'all' || s.kind === storyKind);
+    const cps = (state && state.checkpoints) || (route && route.checkpoints) || [];
+    $('stagesf').replaceChildren(...['all', ...cps.map((_, i) => i)].map((k) => el('button', { class: `kind-chip${storyStage === k ? ' on' : ''}`, type: 'button', style: `--c:${k === 'all' ? '#1d3557' : STAGE_COLORS[k % STAGE_COLORS.length]}`, text: k === 'all' ? t('all_stages') : `${k + 1}. ${I.stage(cps[k].seq, cps[k].stage_title).title}`, onclick: () => { storyStage = k; storiesMore = false; renderStories(); } })));
+    const list = storiesData.filter((s) => (storyKind === 'all' || s.kind === storyKind) && (storyStage === 'all' || (s.route_m != null && stageOf(s.route_m) === storyStage)));
     // newest generated/personal first, then curated in walking order
     const rank = (s) => (s.kind === 'personal' ? 2 : s.source === 'ai' ? 1 : 0);
-    const order = list.slice().sort((a, b) => rank(b) - rank(a) || (b.created_at || 0) - (a.created_at || 0));
+    const order = storyStage === 'all' ? list.slice().sort((a, b) => rank(b) - rank(a) || (b.created_at || 0) - (a.created_at || 0)) : list.slice().sort((a, b) => a.route_m - b.route_m);
+    safe(renderUpNext);
     const shown = order.slice(0, storiesMore ? 60 : 6).map(storyNode);
     if (!storiesMore && order.length > 6) shown.push(el('button', { class: 'chip', type: 'button', style: 'margin-top:8px', text: `+${order.length - 6}`, onclick: () => { storiesMore = true; renderStories(); } }));
     $('stories').replaceChildren(...(order.length ? shown : [el('p', { class: 'muted small', text: t('stories_none') })]));
     layers.stories.clearLayers();
+    storyVis();
     if (!storiesOn) return;
     for (const st of storiesData) {
       if (st.lat == null) continue;
@@ -238,6 +242,55 @@
         .addTo(layers.stories);
     }
   }
+  // what is coming up next along the trail (public, delayed position)
+  function aheadItems(fromM, toM) {
+    const pois = ((route && route.pois) || []).filter((p) => p.route_m != null).map((p) => ({ m: p.route_m, name: I.tr(p.name), poi: true, id: 'poi:' + p.id }));
+    const sts = storiesData.filter((s) => s.route_m != null).map((s) => ({ m: s.route_m, name: I.tr(s.title), id: s.id }));
+    return pois.concat(sts).filter((x) => x.m > fromM && x.m <= toM).sort((a, b) => a.m - b.m);
+  }
+  function renderUpNext() {
+    const box = $('upnext');
+    if (!state || !state.expedition.started_at || state.expedition.finished_at) { box.hidden = true; return; }
+    const m = state.progress_line_m || 0;
+    const next = aheadItems(m, m + 4000).slice(0, 4);
+    box.hidden = !next.length;
+    box.replaceChildren(el('b', { text: t('up_next') }), ...next.map((x) => el('span', { text: `${x.poi ? '📍' : '•'} ${x.name} · ${((x.m - m) / 1000).toFixed(1)} km` })));
+  }
+  // "Artem is passing …" alerts: in-page toast, plus a system notification if the viewer allowed it
+  function checkPassing() {
+    if (!state || !state.expedition.started_at) return;
+    const m = state.progress_line_m || 0;
+    const key = 'hk_pass_m';
+    if (lastPassM === null) { const v = Number(localStorage.getItem(key)); lastPassM = Number.isFinite(v) && v > 0 && v <= m ? v : m; }
+    if (m <= lastPassM) return;
+    const passed = aheadItems(lastPassM, m).filter((x) => x.poi);
+    const extra = aheadItems(lastPassM, m).filter((x) => !x.poi);
+    lastPassM = m; try { localStorage.setItem(key, String(m)); } catch { /* private mode */ }
+    const top = passed[passed.length - 1] || extra[extra.length - 1];
+    if (!top) return;
+    const msg = t('passing', { place: top.name });
+    const sub = extra.length ? t('new_stories', { n: extra.length }) : '';
+    const box = $('passing');
+    box.replaceChildren(document.createTextNode(msg), sub ? el('small', { text: sub }) : '');
+    box.hidden = false;
+    box.onclick = () => { box.hidden = true; storyStage = stageOf(m); renderStories(); $('discover-card').scrollIntoView({ behavior: 'smooth' }); };
+    clearTimeout(checkPassing.t); checkPassing.t = setTimeout(() => { box.hidden = true; }, 9000);
+    try { if (localStorage.getItem('hk_bell') === '1' && 'Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('HK Around', { body: msg + (sub ? ' · ' + sub : ''), icon: avatarUrl || undefined, tag: 'hk-pass' }); } catch { /* not supported */ }
+  }
+  (function initBell() {
+    const b = $('btn-bell');
+    if (!('Notification' in window)) { b.title = t('bell_inpage'); }
+    const sync = () => b.classList.toggle('on', localStorage.getItem('hk_bell') === '1');
+    sync();
+    b.onclick = async () => {
+      const on = localStorage.getItem('hk_bell') === '1';
+      if (on) { localStorage.setItem('hk_bell', '0'); sync(); return; }
+      try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* ignore */ }
+      localStorage.setItem('hk_bell', '1'); sync();
+      const box = $('passing'); box.replaceChildren(document.createTextNode(t('bell_on'))); box.hidden = false; setTimeout(() => { box.hidden = true; }, 4000);
+    };
+  })();
+
   async function refreshStories() {
     try { storiesData = await api('/api/public/stories'); safe(renderStories); } catch { /* keep */ }
   }
@@ -250,6 +303,9 @@
       setTimeout(() => L.popup({ maxWidth: 290 }).setLatLng([st.lat, st.lon]).setContent(el('div', { class: 'story-card-pop' }, el('b', { text: I.tr(st.title) }), el('p', { text: I.tr(st.body) }))).openOn(map), 400);
     } else { storyKind = 'all'; renderStories(); }
   };
+  // story pins appear from zoom 12 so the whole-island view stays clean
+  const storyVis = () => { const show = storiesOn && map.getZoom() >= 12; if (show && !map.hasLayer(layers.stories)) layers.stories.addTo(map); if (!show && map.hasLayer(layers.stories)) map.removeLayer(layers.stories); };
+  map.on('zoomend', storyVis);
   $('btn-stories').onclick = () => { storiesOn = !storiesOn; $('btn-stories').classList.toggle('on', storiesOn); renderStories(); };
   function renderGuides() {
     $('guides').replaceChildren(...(cfg.guides || []).map((g) => el('a', { class: 'guide', href: g.url, target: '_blank', rel: 'noopener noreferrer' }, g.title, el('span', { text: I.tr(g.note) }))));
@@ -438,6 +494,7 @@
       state = await api('/api/public/state');
       try { journal = await api('/api/public/journal'); } catch { /* keep old */ }
       renderAll();
+      safe(checkPassing);
       if (firstFit) { firstFit = false; fitRoute(); drawPois(); }
     } catch {
       const fr = $('freshness'); fr.hidden = false; fr.textContent = t('conn'); fr.className = 'freshness stale';

@@ -47,7 +47,7 @@ const config = {
   openrouterKey: env.OPENROUTER_API_KEY || '',
   openrouterBase: (env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/$/, ''),
   liveGen: env.LIVE_GEN !== 'false',
-  liveGenMinutes: Number(env.LIVE_GEN_MINUTES || 12),
+  liveGenMinutes: Number(env.LIVE_GEN_MINUTES || 8),
   openrouterModels: (env.OPENROUTER_MODEL || 'openai/gpt-4o-mini,anthropic/claude-3.5-haiku').split(',').map((s) => s.trim()).filter(Boolean),
   aiHourlyLimit: num(env.AI_HOURLY_LIMIT, 40),
   messagesDailyLimit: num(env.MESSAGES_DAILY_LIMIT, 500),

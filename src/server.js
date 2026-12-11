@@ -42,7 +42,7 @@ function createApp(cfg = config) {
   const svc = new Service(cfg);
   const ai = new AI(cfg, svc.db);
   const social = new Social(cfg, svc.db, svc.settings);
-  const stories = new Stories(svc.db, svc.settings);
+  const stories = new Stories(svc.db, svc.settings, () => svc.route);
   const liveGen = new LiveGen({ cfg, svc, ai, stories });
   if (!cfg.demo) liveGen.start();
   const avatarDir = path.join(__dirname, '..', 'public', 'img', 'artem');

@@ -29,7 +29,44 @@ function validate(b) {
 }
 
 class Stories {
-  constructor(db, settings) { this.db = db; this.settings = settings; }
+  constructor(db, settings, getRoute = () => null) { this.db = db; this.settings = settings; this.getRoute = getRoute; this._rm = new Map(); }
+
+  // distance along the loop for a pinned story (null if far from the trail or unpinned) — cached
+  routeM(lat, lon) {
+    if (lat == null || lon == null) return null;
+    const k = `${lat},${lon}`;
+    if (this._rm.has(k)) return this._rm.get(k);
+    const r = this.getRoute();
+    let v = null;
+    if (r && r.points && r.points.length) { const n = geo.nearestIndex(r.points, lat, lon); if (n.distance < 2500) v = Math.round(r.cum[n.index]); }
+    this._rm.set(k, v);
+    return v;
+  }
+
+  // machine translations (filled in by the background generator), keyed by story id
+  translations() {
+    if (this._tr && Date.now() - this._tr.at < 60000) return this._tr.map;
+    const map = new Map();
+    for (const r of this.db.prepare("SELECT key, text FROM ai_cache WHERE key LIKE 'tr:%'").all()) { try { map.set(r.key.slice(3), JSON.parse(r.text)); } catch { /* skip */ } }
+    this._tr = { at: Date.now(), map };
+    return map;
+  }
+
+  withTr(o, tr) {
+    const t = tr.get(o.id);
+    if (!t) return o;
+    const title = { ...o.title }, body = { ...o.body };
+    for (const l of LANGS) { if (!title[l] && t.title && typeof t.title[l] === 'string') title[l] = clean(t.title[l], 120); if (!body[l] && t.body && typeof t.body[l] === 'string') body[l] = clean(t.body[l], 900); }
+    return { ...o, title, body };
+  }
+
+  // stories missing a language that have no translation yet (for the generator)
+  missingLangs(limit = 6) {
+    const tr = this.translations();
+    const all = CURATED.map((s) => ({ id: s.id, title: s.title, body: s.body }))
+      .concat(this.db.prepare('SELECT * FROM stories WHERE hidden = 0 ORDER BY id DESC LIMIT 1500').all().map((r) => this.rowOut(r)));
+    return all.filter((s) => !tr.has(s.id) && LANGS.some((l) => !s.title[l] || !s.body[l])).slice(0, limit);
+  }
 
   hiddenCurated() { return new Set(this.settings.get('hidden_stories', [])); }
 
@@ -52,7 +89,8 @@ class Stories {
     const rows = this.db.prepare('SELECT * FROM stories WHERE hidden = 0 ORDER BY created_at').all()
       .filter((r) => r.unlock_m == null || (started && progressM >= r.unlock_m - 2500))
       .map((r) => { const o = this.rowOut(r); delete o.hidden; delete o.unlock_m; return o; });
-    return cur.concat(rows);
+    const tr = this.translations();
+    return cur.concat(rows).map((o) => { const x = this.withTr(o, tr); x.route_m = this.routeM(o.lat, o.lon); return x; });
   }
 
   adminList() {
