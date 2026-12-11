@@ -1,10 +1,13 @@
 /* HK62 public page */
 (async function () {
-  const { el, fmtKm, fmtDur, fmtTime, fmtDateTime, TYPE_ICON, api, makeMap, STAGE_COLORS } = window.HK;
+  const { el, fmtKm, fmtDur, fmtTime, fmtDateTime, TYPE_ICON, api, makeMap, STAGE_COLORS, ICON, PIN } = window.HK;
   const I = window.I18N, t = I.t;
   const $ = (id) => document.getElementById(id);
   const POLL_MS = 25000;
   const DEFAULT_CP = ['Aberdeen', 'Stanley', 'Tai Tam Reservoir', "Dragon's Back", 'Big Wave Bay', 'Chai Wan', 'North Point', 'Central', 'Finish — Pok Fu Lam'];
+  const POI_ICON = { cyberport: 'lightbulb', 'waterfall-bay': 'droplets', aberdeen: 'sailboat', 'deep-water-bay': 'fish', 'repulse-bay': 'umbrella', stanley: 'landmark', 'tai-tam': 'bridge', 'dragons-back': 'mountain', 'big-wave-bay': 'waves', 'chai-wan': 'building-2', 'shau-kei-wan': 'castle', 'quarry-bay': 'building-2', 'north-point': 'tram-front', 'causeway-bay': 'star', 'wan-chai': 'flower-2', central: 'ferris-wheel', 'sai-ying-pun': 'utensils-crossed', 'kennedy-town': 'sunset' };
+  const KIND = { legend: ['scroll', '#7C5CFF'], history: ['book-open', '#2B7BB9'], stat: ['chart-column', '#F39237'], nature: ['leaf', '#2E9E5B'], food: ['soup', '#E4572E'], tip: ['lightbulb', '#E3B505'], guide: ['info', '#16A3A3'], personal: ['heart', '#EC6FA0'], ai: ['sparkles', '#7C5CFF'] };
+  let storiesData = [], storyKind = 'all', storiesMore = false, storiesOn = true, avatarUrl = null;
   const safe = (fn) => { try { fn(); } catch (e) { console.error(e); } };
 
   let cfg = { tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', tileAttribution: '&copy; OpenStreetMap contributors' };
@@ -12,7 +15,7 @@
   if (cfg.demo) $('demo-banner').hidden = false;
 
   const map = makeMap('map', cfg);
-  const layers = { stages: L.layerGroup().addTo(map), track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map), me: null };
+  const layers = { stages: L.layerGroup().addTo(map), track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), stories: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map), me: null };
   let route = null, state = null, social = null, journal = [], routeBounds = null, firstFit = true;
   const poiMarkers = new Map();
 
@@ -119,7 +122,8 @@
     if (layers.me) { layers.me.remove(); layers.me = null; }
     if (state && state.last_location) {
       const stale = Date.now() - state.last_location.tst > 30 * 60000 + state.sharing.delay_min * 60000;
-      const icon = L.divIcon({ className: `me-icon${stale ? ' stale' : ''}`, html: '<span class="pulse"></span><span class="dot">🚶</span>', iconSize: [40, 40], iconAnchor: [20, 20] });
+      const dot = avatarUrl ? `<span class="dot photo" style="background-image:url('${avatarUrl}')"></span>` : '<span class="dot">🚶</span>';
+      const icon = L.divIcon({ className: `me-icon${stale ? ' stale' : ''}`, html: `<span class="pulse"></span>${dot}`, iconSize: [40, 40], iconAnchor: [20, 20] });
       layers.me = L.marker([state.last_location.lat, state.last_location.lon], { icon, zIndexOffset: 1000 }).bindTooltip(t('you_here', { t: fmtTime(state.last_location.tst) }), { direction: 'top', offset: [0, -16] }).addTo(map);
     }
   }
@@ -129,7 +133,7 @@
     const passed = state && p.route_m != null && state.progress_line_m >= p.route_m;
     const aiBox = el('div', { class: 'ai-box' });
     const box = el('div', { class: 'poi-pop' },
-      el('div', { class: 'poi-h' }, el('span', { class: 'poi-emoji', text: p.emoji }), el('div', null, el('b', { text: I.tr(p.name) }), el('div', { class: 'muted small', text: `${p.name.zh}${p.route_m != null ? ' · ' + t('km_mark', { km: (p.route_m / 1000).toFixed(1) }) : ''}${state && state.expedition.started_at && p.route_m != null ? ' · ' + (passed ? t('passed') : t('ahead')) : ''}` }))),
+      el('div', { class: 'poi-h' }, iconEl(POI_ICON[p.id] || 'star', '#E4572E', 22, 'poi-emoji'), el('div', null, el('b', { text: I.tr(p.name) }), el('div', { class: 'muted small', text: `${p.name.zh}${p.route_m != null ? ' · ' + t('km_mark', { km: (p.route_m / 1000).toFixed(1) }) : ''}${state && state.expedition.started_at && p.route_m != null ? ' · ' + (passed ? t('passed') : t('ahead')) : ''}` }))),
       el('div', { class: 'poi-sec' }, el('div', { class: 'eyebrow', text: t('known_for') }), el('p', { text: I.tr(p.known) })),
       el('div', { class: 'poi-sec' }, el('div', { class: 'eyebrow', text: t('fun_fact') }), el('p', { text: I.tr(p.fact) })),
       cfg.ai ? el('button', { class: 'btn ai-btn', type: 'button', text: t('ai_more'), onclick: async (e) => {
@@ -146,10 +150,10 @@
     layers.pois.clearLayers(); poiMarkers.clear();
     for (const p of route.pois) {
       const s = p.route_m != null ? stageOf(p.route_m) : 0;
-      const icon = L.divIcon({ className: 'poi-icon', html: `<span style="--c:${STAGE_COLORS[s % STAGE_COLORS.length]}">${p.emoji}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+      const icon = L.divIcon({ className: 'poi-pin', html: PIN(POI_ICON[p.id] || 'star', STAGE_COLORS[s % STAGE_COLORS.length]), iconSize: [34, 44], iconAnchor: [17, 43], popupAnchor: [0, -38], tooltipAnchor: [0, -30] });
       const mk = L.marker([p.lat, p.lon], { icon, keyboard: true, title: I.tr(p.name), zIndexOffset: 200 })
         .bindPopup(() => poiPopup(p), { maxWidth: 300, minWidth: 230, autoPanPadding: [20, 60] })
-        .bindTooltip(I.tr(p.name), { direction: 'top', offset: [0, -14] });
+        .bindTooltip(I.tr(p.name), { direction: 'top' });
       mk.addTo(layers.pois);
       poiMarkers.set(p.id, mk);
     }
@@ -166,10 +170,87 @@
         $('map').scrollIntoView({ behavior: 'smooth' });
         map.setView([p.lat, p.lon], 15); setTimeout(() => mk.openPopup(), 350);
       } },
-      el('span', { class: 'place-emoji', text: p.emoji }),
+      iconEl(POI_ICON[p.id] || 'star', STAGE_COLORS[s % STAGE_COLORS.length], 26, 'place-emoji'),
       el('span', { class: 'place-name', text: I.tr(p.name) }),
       el('span', { class: 'place-km', text: p.route_m != null ? (passed ? '✓ ' : '') + t('km_mark', { km: (p.route_m / 1000).toFixed(1) }) : '' }));
     }));
+  }
+
+  function iconEl(name, color, size, cls) {
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.innerHTML = ICON(name, color, size); // static, trusted icon markup
+    return span;
+  }
+
+  // ---------- Artem: avatar + gallery
+  function initMeet() {
+    const av = (cfg.avatars || []).slice(), ph = cfg.photos || [];
+    if (!av.length && !ph.length) { $('meet').hidden = true; return; }
+    avatarUrl = av[0] || null;
+    const box = $('avatar');
+    const imgs = av.map((u, i) => el('img', { src: u, alt: 'Artem', class: i === 0 ? 'on' : '', loading: i < 2 ? 'eager' : 'lazy' }));
+    box.replaceChildren(...imgs);
+    let k = 0;
+    if (imgs.length > 1) setInterval(() => { imgs[k].classList.remove('on'); k = (k + 1) % imgs.length; imgs[k].classList.add('on'); }, 3500);
+    $('gallery').replaceChildren(...ph.map((u) => el('img', { src: u, alt: 'Artem', loading: 'lazy', onclick: () => { lb.querySelector('img').src = u; lb.showModal(); } })));
+  }
+
+  // ---------- Discover: stories
+  function storyNode(st) {
+    const [ic, col] = KIND[st.kind] || KIND.tip;
+    const badge = st.source === 'ai' ? t('ai_badge') : st.kind === 'personal' || st.source === 'admin' ? t('personal_badge') : '';
+    return el('div', { class: 'story', style: `--c:${col}` },
+      iconEl(ic, col, 18, 'story-ic'),
+      el('div', null,
+        el('b', { text: I.tr(st.title) }),
+        el('p', { text: I.tr(st.body) }),
+        st.photo ? el('img', { class: 'entry-photo', src: `/uploads/thumb_${st.photo}`, alt: '', loading: 'lazy', onclick: () => { lb.querySelector('img').src = `/uploads/${st.photo}`; lb.showModal(); } }) : null,
+        el('div', { class: 'row', style: 'justify-content:flex-start;gap:12px' },
+          badge ? el('span', { class: 'src', style: 'flex:none', text: badge }) : null,
+          st.lat != null ? el('button', { class: 'linkish small', style: 'flex:none', text: t('show_on_map'), onclick: () => { $('map').scrollIntoView({ behavior: 'smooth' }); map.setView([st.lat, st.lon], 15); } }) : null,
+          st.link ? el('a', { href: st.link, target: '_blank', rel: 'noopener noreferrer nofollow', class: 'small', style: 'flex:none', text: '↗' }) : null)));
+  }
+  function renderStories() {
+    const kinds = ['all', ...Object.keys(KIND).filter((k) => storiesData.some((s) => s.kind === k))];
+    $('kinds').replaceChildren(...kinds.map((k) => {
+      const b = el('button', { class: `kind-chip${storyKind === k ? ' on' : ''}`, type: 'button', onclick: () => { storyKind = k; storiesMore = false; renderStories(); } });
+      if (k !== 'all') b.append(iconEl(KIND[k][0], storyKind === k ? '#fff' : KIND[k][1], 14));
+      b.append(document.createTextNode(k === 'all' ? t('all') : t('k_' + k)));
+      return b;
+    }));
+    const list = storiesData.filter((s) => storyKind === 'all' || s.kind === storyKind);
+    // newest generated/personal first, then curated in walking order
+    const order = list.slice().sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+    const shown = order.slice(0, storiesMore ? 60 : 6).map(storyNode);
+    if (!storiesMore && order.length > 6) shown.push(el('button', { class: 'chip', type: 'button', style: 'margin-top:8px', text: `+${order.length - 6}`, onclick: () => { storiesMore = true; renderStories(); } }));
+    $('stories').replaceChildren(...(order.length ? shown : [el('p', { class: 'muted small', text: t('stories_none') })]));
+    layers.stories.clearLayers();
+    if (!storiesOn) return;
+    for (const st of storiesData) {
+      if (st.lat == null) continue;
+      const [ic, col] = KIND[st.kind] || KIND.tip;
+      const icon = L.divIcon({ className: 'story-pin', html: `<span style="--c:${col}">${ICON(ic, col, 14)}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+      L.marker([st.lat, st.lon], { icon, keyboard: false, zIndexOffset: 100 })
+        .bindPopup(() => el('div', { class: 'story-card-pop' }, el('b', { text: I.tr(st.title) }), el('p', { text: I.tr(st.body) })), { maxWidth: 290 })
+        .addTo(layers.stories);
+    }
+  }
+  async function refreshStories() {
+    try { storiesData = await api('/api/public/stories'); safe(renderStories); } catch { /* keep */ }
+  }
+  $('btn-dice').onclick = () => {
+    if (!storiesData.length) return;
+    const st = storiesData[Math.floor(Math.random() * storiesData.length)];
+    if (st.lat != null) {
+      $('map').scrollIntoView({ behavior: 'smooth' });
+      map.setView([st.lat, st.lon], 15);
+      setTimeout(() => L.popup({ maxWidth: 290 }).setLatLng([st.lat, st.lon]).setContent(el('div', { class: 'story-card-pop' }, el('b', { text: I.tr(st.title) }), el('p', { text: I.tr(st.body) }))).openOn(map), 400);
+    } else { storyKind = 'all'; renderStories(); }
+  };
+  $('btn-stories').onclick = () => { storiesOn = !storiesOn; $('btn-stories').classList.toggle('on', storiesOn); renderStories(); };
+  function renderGuides() {
+    $('guides').replaceChildren(...(cfg.guides || []).map((g) => el('a', { class: 'guide', href: g.url, target: '_blank', rel: 'noopener noreferrer' }, g.title, el('span', { text: I.tr(g.note) }))));
   }
 
   // ---------- panels
@@ -347,7 +428,7 @@
 
   function renderAll() {
     if (!state) return;
-    safe(renderStatus); safe(renderStats); safe(renderStage); safe(renderStages); safe(renderCountdown); safe(renderFinish); safe(drawRoute); safe(renderPlaces); safe(renderJournal); safe(renderCheers); safe(renderMessages);
+    safe(renderStatus); safe(renderStats); safe(renderStage); safe(renderStages); safe(renderCountdown); safe(renderFinish); safe(drawRoute); safe(renderPlaces); safe(renderJournal); safe(renderCheers); safe(renderMessages); safe(renderStories); safe(renderGuides);
   }
 
   async function refresh() {
@@ -362,9 +443,13 @@
   }
 
   applyStatic();
+  safe(initMeet);
+  safe(renderGuides);
   await loadRoute();
   await refresh();
   refreshSocial();
+  refreshStories();
+  setInterval(refreshStories, 120000);
   setInterval(refresh, POLL_MS);
   setInterval(refreshSocial, 20000);
   setInterval(() => { if (state) safe(renderCountdown); }, 1000);

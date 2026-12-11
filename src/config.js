@@ -49,6 +49,7 @@ const config = {
   aiHourlyLimit: num(env.AI_HOURLY_LIMIT, 40),
   messagesDailyLimit: num(env.MESSAGES_DAILY_LIMIT, 500),
   backupKeep: num(env.BACKUP_KEEP, 72),
+  generatorToken: env.GENERATOR_TOKEN || '',
   maxPhotoMb: num(env.MAX_PHOTO_MB, 25),
   routeAttribution: env.ROUTE_ATTRIBUTION || 'Route: Hong Kong Island Coastal Trail (coastaltrailchallenge.hk)',
 };

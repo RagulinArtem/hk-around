@@ -92,6 +92,19 @@ function openDb(file) {
   );
   CREATE INDEX IF NOT EXISTS messages_created ON messages(created_at);
   CREATE TABLE IF NOT EXISTS cheers (emoji TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS stories (
+    id INTEGER PRIMARY KEY,
+    sid TEXT UNIQUE,
+    kind TEXT NOT NULL,
+    lat REAL, lon REAL,
+    title_json TEXT NOT NULL,
+    body_json TEXT NOT NULL,
+    link TEXT, photo TEXT,
+    source TEXT NOT NULL DEFAULT 'admin',
+    unlock_m REAL,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS ai_cache (key TEXT PRIMARY KEY, text TEXT NOT NULL, model TEXT, created_at INTEGER NOT NULL);
   `);
   return db;

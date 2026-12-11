@@ -11,6 +11,7 @@ const geo = require('./geo');
 const { AI } = require('./ai');
 const { Social, CHEER_EMOJI } = require('./social');
 const { startBackups } = require('./backup');
+const { Stories, GUIDES } = require('./storiesvc');
 
 // ---------------------------------------------------------------- helpers
 function safeEqual(a, b) {
@@ -40,6 +41,9 @@ function createApp(cfg = config) {
   const svc = new Service(cfg);
   const ai = new AI(cfg, svc.db);
   const social = new Social(cfg, svc.db, svc.settings);
+  const stories = new Stories(svc.db, svc.settings);
+  const avatarDir = path.join(__dirname, '..', 'public', 'img', 'artem');
+  const photos = (() => { try { return fs.readdirSync(avatarDir).filter((f) => /^p\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1))); } catch { return []; } })();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', cfg.trustProxy);
@@ -141,7 +145,7 @@ function createApp(cfg = config) {
   });
   app.get('/api/public/journal', publicLimiter, (req, res) => { res.set('Cache-Control', 'public, max-age=10'); res.json(svc.journal({ isPublic: true })); });
   app.get('/api/public/config', (req, res) => {
-    res.json({ tileUrl: cfg.tileUrl, tileAttribution: cfg.tileAttribution, tileSubdomains: cfg.tileSubdomains, topoTileUrl: cfg.topoTileUrl, topoAttribution: cfg.topoAttribution, demo: cfg.demo, plannedStart: cfg.plannedStart, participant: cfg.participant, publicUrl: cfg.publicUrl, ai: ai.enabled(), messages: social.mode(), cheerEmoji: CHEER_EMOJI });
+    res.json({ tileUrl: cfg.tileUrl, tileAttribution: cfg.tileAttribution, tileSubdomains: cfg.tileSubdomains, topoTileUrl: cfg.topoTileUrl, topoAttribution: cfg.topoAttribution, demo: cfg.demo, plannedStart: cfg.plannedStart, participant: cfg.participant, publicUrl: cfg.publicUrl, ai: ai.enabled(), messages: social.mode(), cheerEmoji: CHEER_EMOJI, photos: photos.map((f) => '/img/artem/' + f), avatars: (process.env.AVATAR_SET || '2,3,4,7,9,10,1').split(',').map((n) => `/img/artem/av${n.trim()}.jpg`).filter((u) => fs.existsSync(path.join(avatarDir, path.basename(u)))), guides: GUIDES });
   });
 
   // ---------------------------------------------------------------- audience (never touches GPS ingestion)
@@ -160,6 +164,24 @@ function createApp(cfg = config) {
   app.post('/api/public/message', msgLimiter, smallJson, (req, res) => {
     try { const r = social.post(req.body || {}, req.ip); res.json({ ok: true, ...r }); }
     catch (e) { res.status(e.status || 400).json(e.silent ? { ok: true } : { error: e.message }); }
+  });
+  app.get('/api/public/stories', publicLimiter, (req, res) => {
+    const st = svc.buildState({ isPublic: true });
+    res.set('Cache-Control', 'public, max-age=30');
+    res.json(stories.publicList(st.progress_line_m || 0, !!st.expedition.started_at));
+  });
+  // external content generator (runs elsewhere, e.g. a Mac with OpenRouter access) — bearer token, validated, capped
+  const genLimiter = rateLimiter({ windowMs: 60000, max: 30, name: 'gen' });
+  app.post('/api/gen/stories', httpsOnly, genLimiter, express.json({ limit: '256kb' }), (req, res) => {
+    const h = req.get('authorization') || '';
+    if (!cfg.generatorToken || cfg.generatorToken.length < 24 || !safeEqual(h, 'Bearer ' + cfg.generatorToken)) return res.status(401).json({ error: 'Unauthorized' });
+    const raw = Array.isArray(req.body) ? req.body : (req.body && Array.isArray(req.body.items) ? req.body.items : []);
+    const items = raw.slice(0, 200);
+    let added = 0; const errors = [];
+    for (const it of items) {
+      try { if (stories.add({ ...it, kind: it.kind || 'ai' }, 'ai', it.sid || null)) added++; } catch (e) { errors.push(e.message); }
+    }
+    res.json({ ok: true, added, errors: errors.slice(0, 10) });
   });
   app.get('/api/public/poi/:id/ai', aiLimiter, async (req, res) => {
     const poi = (svc.pois || []).find((p) => p.id === req.params.id);
@@ -319,6 +341,19 @@ function createApp(cfg = config) {
     const ok = social.update(Number(req.params.id), { hidden: b.hidden, reply: b.reply, block: !!b.block });
     res.status(ok ? 200 : 404).json({ ok });
   });
+  admin.get('/stories', (req, res) => res.json(stories.adminList()));
+  admin.post('/stories', (req, res) => {
+    try {
+      const b = req.body || {};
+      if (b.use_last_location) {
+        const l = svc.db.prepare('SELECT lat, lon FROM gps_points ORDER BY tst DESC LIMIT 1').get();
+        if (l) { b.lat = l.lat; b.lon = l.lon; }
+      }
+      res.json({ ok: true, id: stories.add(b, 'admin') });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+  admin.put('/stories/:id', (req, res) => res.status(stories.setHidden(req.params.id, !!(req.body || {}).hidden) ? 200 : 404).json({ ok: true }));
+  admin.delete('/stories/:id', (req, res) => res.status(stories.remove(req.params.id) ? 200 : 404).json({ ok: true }));
   admin.post('/ai/caption', async (req, res) => {
     const b = req.body || {};
     const st = svc.buildState({ isPublic: false });

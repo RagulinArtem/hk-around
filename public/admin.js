@@ -85,6 +85,50 @@
   function resetForm() { $('n-id').value = ''; $('n-title').value = ''; $('n-desc').value = ''; $('n-url').value = ''; $('n-photo').value = ''; $('n-vis').value = 'public'; $('n-loc').checked = true; $('note-h').textContent = 'Add journal entry'; $('n-cancel').hidden = true; }
   $('n-cancel').onclick = resetForm;
   $('tpls').replaceChildren(...TEMPLATES.map(([type, title]) => el('button', { type: 'button', class: 'mini', text: title, onclick: () => { $('n-type').value = type; $('n-title').value = title; } })));
+  // Convert any browser-decodable image (incl. iPhone HEIC in Safari) to JPEG before upload,
+  // because the server cannot decode HEVC-based HEIC. Falls back to the original file.
+  async function toJpeg(file) {
+    if (!file || (file.type === 'image/jpeg' && file.size < 6e6)) return file;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+      const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86));
+      return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+    } catch { return file; }
+  }
+  async function uploadPhoto(file) {
+    const fd = new FormData(); fd.append('photo', await toJpeg(file));
+    return (await A('/api/admin/upload', { method: 'POST', body: fd })).photo;
+  }
+
+  async function renderStories() {
+    try {
+      const list = await A('/api/admin/stories');
+      $('s-count').textContent = list.length;
+      $('slist').replaceChildren(...list.map((s) => el('div', { class: 'row', style: `justify-content:space-between;opacity:${s.hidden ? 0.45 : 1};border-bottom:1px solid #eee;padding:4px 0` },
+        el('span', { class: 'small', style: 'flex:1', text: `[${s.kind}${s.source === 'ai' ? ' ✨' : ''}] ${(s.title && (s.title.en || s.title.ru)) || ''}` }),
+        el('button', { type: 'button', class: 'mini', style: 'flex:none', text: s.hidden ? 'Show' : 'Hide', onclick: () => run('story', async () => { await A(`/api/admin/stories/${s.id}`, { method: 'PUT', body: JSON.stringify({ hidden: !s.hidden }) }); renderStories(); }) }),
+        String(s.id).startsWith('db') ? el('button', { type: 'button', class: 'mini', style: 'flex:none', text: '✕', onclick: () => run('story', async () => { await A(`/api/admin/stories/${s.id}`, { method: 'DELETE' }); renderStories(); }) }) : null)));
+    } catch { /* ignore */ }
+  }
+  $('story-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('s-save'); btn.disabled = true;
+    try {
+      const file = $('s-photo').files[0];
+      const t = $('s-title').value.trim(), b = $('s-body').value.trim();
+      const body = { kind: $('s-kind').value, title: { en: t, ru: t }, body: { en: b, ru: b }, use_last_location: $('s-loc').checked };
+      if (file) body.photo = await uploadPhoto(file);
+      await A('/api/admin/stories', { method: 'POST', body: JSON.stringify(body) });
+      toast('Added ✓'); $('s-title').value = ''; $('s-body').value = ''; $('s-photo').value = ''; renderStories();
+    } catch (err) { if (err.status === 401) showLogin(); else toast(err.message, true); }
+    finally { btn.disabled = false; }
+  };
+
   $('note-form').onsubmit = async (e) => {
     e.preventDefault();
     const id = $('n-id').value;
@@ -93,9 +137,7 @@
     try {
       let photo;
       if (file) {
-        const fd = new FormData(); fd.append('photo', file);
-        const up = await A('/api/admin/upload', { method: 'POST', body: fd });
-        photo = up.photo;
+        photo = await uploadPhoto(file);
       }
       const body = { type: $('n-type').value, title: $('n-title').value, description: $('n-desc').value, visibility: $('n-vis').value, external_url: $('n-url').value || '' };
       if (photo) body.photo = photo;
@@ -257,6 +299,7 @@
       if (route.available) { routeLayer = L.polyline(route.points.map((p) => [p[0], p[1]]), { color: '#2B7BB9', weight: 3, dashArray: '5 6' }).addTo(map); map.fitBounds(routeLayer.getBounds()); }
     }
     await refresh();
+    renderStories();
   }
 
   try { await A('/api/admin/state'); await start(); } catch { showLogin(); }

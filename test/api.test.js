@@ -13,7 +13,7 @@ function makeCfg(dir) {
   return {
     ...config, demo: false, prod: false, requireHttps: false, dataDir: dir,
     dbFile: path.join(dir, 'hk62.sqlite'), uploadsDir: path.join(dir, 'uploads'), routeGpx: ROUTE,
-    adminPassword: 'admin-test-password', sessionSecret: 'x'.repeat(40), gpsUser: 'artem', gpsPassword: 'gps-test-password',
+    adminPassword: 'admin-test-password', sessionSecret: 'x'.repeat(40), gpsUser: 'artem', gpsPassword: 'gps-test-password', generatorToken: 'g'.repeat(32),
   };
 }
 
@@ -213,6 +213,40 @@ test('HK62 end-to-end', async (t) => {
     // GPS ingestion still fine
     r = await post(base, '/api/owntracks', { _type: 'location', lat: 22.25, lon: 114.15, tst: Math.floor(Date.now() / 1000) - 5 }, { Authorization: gpsAuth });
     assert.equal(r.status, 200);
+  });
+
+  await t.test('stories: curated list, generator token, validation, drip unlock, admin hide', async () => {
+    let r = await fetch(base + '/api/public/stories');
+    assert.equal(r.status, 200);
+    const curated = await r.json();
+    assert.ok(curated.length >= 20, 'curated stories present');
+    const cfgPub = await (await fetch(base + '/api/public/config')).json();
+    assert.ok(Array.isArray(cfgPub.guides) && cfgPub.guides.length > 3);
+    // generator endpoint needs bearer token
+    const item = { sid: 'ai-test-1', kind: 'ai', lat: 22.245, lon: 114.155, title: { en: 'Test AI', ru: 'Тест' }, body: { en: 'Body', ru: 'Текст' } };
+    assert.equal((await post(base, '/api/gen/stories', { items: [item] })).status, 401);
+    assert.equal((await post(base, '/api/gen/stories', { items: [item] }, { Authorization: 'Bearer wrong' })).status, 401);
+    const G = { Authorization: 'Bearer ' + 'g'.repeat(32) };
+    const far = { ...item, sid: 'ai-test-far', unlock_km: 58 };
+    const bad = [{ ...item, sid: 'x1', lat: 40, lon: 10 }, { ...item, sid: 'x2', link: 'javascript:alert(1)' }, { ...item, sid: 'x3', body: {} }, { ...item, sid: 'x4', kind: 'evil' }];
+    r = await post(base, '/api/gen/stories', { items: [item, item, far, ...bad] }, G);
+    assert.equal(r.status, 200);
+    const gj = await r.json();
+    assert.equal(gj.added, 2, 'dedupe by sid + reject invalid');
+    const pub = await (await fetch(base + '/api/public/stories')).json();
+    assert.ok(pub.find((s) => s.title.en === 'Test AI'));
+    assert.ok(!pub.find((s) => s.sid === 'ai-test-far' || (s.title && s.title.en === 'Test AI' && s.unlock_m > 50000)), 'far story locked');
+    // admin personal moment + hide
+    r = await post(base, '/api/admin/stories', { kind: 'personal', title: { en: 'Hi', ru: 'Привет' }, body: { en: 'x', ru: 'x' }, use_last_location: true }, admin);
+    assert.equal(r.status, 200);
+    const list = await (await fetch(base + '/api/admin/stories', { headers: admin })).json();
+    const mine = list.find((s) => s.title.en === 'Hi');
+    assert.ok(mine);
+    r = await fetch(base + `/api/admin/stories/${mine.id}`, { method: 'PUT', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: true }) });
+    assert.equal(r.status, 200);
+    const pub2 = await (await fetch(base + '/api/public/stories')).json();
+    assert.ok(!pub2.find((s) => s.title.en === 'Hi'), 'hidden story not public');
+    assert.equal((await fetch(base + '/api/admin/stories')).status, 401);
   });
 
   await t.test('pause sharing freezes public data', async () => {

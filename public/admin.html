@@ -88,6 +88,17 @@
       <div id="msglist"></div>
     </div>
 
+    <form class="card" id="story-form">
+      <h2 style="margin-bottom:8px">Add story / moment to the map</h2>
+      <div class="row"><label>Kind <select id="s-kind"><option value="personal">Personal moment</option><option value="tip">Tip</option><option value="legend">Legend</option><option value="history">History</option><option value="food">Food</option><option value="nature">Nature</option><option value="stat">Number</option></select></label></div>
+      <label>Title <input id="s-title" maxlength="120" required></label>
+      <label>Text <textarea id="s-body" maxlength="900" rows="3" required></textarea></label>
+      <label>Photo (optional) <input id="s-photo" type="file" accept="image/*"></label>
+      <label class="check"><input type="checkbox" id="s-loc" checked> Pin at my current GPS position</label>
+      <button class="btn primary" id="s-save">Add to map</button>
+      <details style="margin-top:10px"><summary class="small">All stories (<span id="s-count">0</span>)</summary><div id="slist"></div></details>
+    </form>
+
     <div class="card">
       <div class="card-head"><h2>Journal</h2><a class="small" href="/api/admin/export-journal">Export JSON</a></div>
       <div id="jlist"></div>

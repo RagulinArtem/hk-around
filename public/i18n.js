@@ -2,6 +2,7 @@
 (function () {
   const S = {
     en: {
+      meet_title: 'Meet Artem', meet_text: 'One guy, one island, one very long day. Follow the dot, read the stories, send him energy!', discover: 'Discover the island', random: '🎲 Surprise me', all: 'All', k_legend: 'Legends', k_history: 'History', k_stat: 'Numbers', k_nature: 'Nature', k_food: 'Food', k_tip: 'Tips', k_personal: 'Artem', k_ai: 'AI', k_guide: 'Guides', guides: 'Local guides & reading', layer_stories: 'Stories', stories_none: 'More stories unlock as Artem walks.', ai_badge: '✨ AI', curated_badge: 'HK Around', personal_badge: 'from Artem',
       title: 'Hong Kong Island in One Day', sub: 'One Island. One Day. One Challenge.', date: '12 Dec 2026',
       st_ready: 'Ready', st_in_progress: 'On the trail', st_resting: 'Resting', st_completed: 'Completed', st_ended_early: 'Ended early',
       delayed: 'Live · {n}-min delay', paused: 'Live sharing paused',
@@ -23,6 +24,7 @@
       sf: 'Start / Finish — Pok Fu Lam', you_here: 'Artem · {t} HKT',
     },
     ru: {
+      meet_title: 'Это Артём', meet_text: 'Один человек, один остров, один очень длинный день. Следи за точкой, читай истории, отправляй энергию!', discover: 'Открой остров', random: '🎲 Удиви меня', all: 'Все', k_legend: 'Легенды', k_history: 'История', k_stat: 'Цифры', k_nature: 'Природа', k_food: 'Еда', k_tip: 'Советы', k_personal: 'Артём', k_ai: 'ИИ', k_guide: 'Гиды', guides: 'Местные гиды и чтение', layer_stories: 'Истории', stories_none: 'Новые истории открываются по мере пути.', ai_badge: '✨ ИИ', curated_badge: 'HK Around', personal_badge: 'от Артёма',
       title: 'Остров Гонконг за один день', sub: 'Один остров. Один день. Один вызов.', date: '12 дек 2026',
       st_ready: 'Готов', st_in_progress: 'В пути', st_resting: 'Отдых', st_completed: 'Финиш!', st_ended_early: 'Завершено досрочно',
       delayed: 'Онлайн · задержка {n} мин', paused: 'Трансляция на паузе',
@@ -44,6 +46,7 @@
       sf: 'Старт / финиш — Пок Фу Лам', you_here: 'Артём · {t} HKT',
     },
     zh: {
+      meet_title: '認識 Artem', meet_text: '一個人，一個島，很長的一天。跟著地圖上的點，讀讀故事，為他打氣！', discover: '探索香港島', random: '🎲 隨機驚喜', all: '全部', k_legend: '傳說', k_history: '歷史', k_stat: '數字', k_nature: '自然', k_food: '美食', k_tip: '貼士', k_personal: 'Artem', k_ai: 'AI', k_guide: '指南', guides: '本地指南與閱讀', layer_stories: '故事', stories_none: 'Artem 走得越遠，解鎖越多故事。', ai_badge: '✨ AI', curated_badge: 'HK Around', personal_badge: 'Artem 分享',
       title: '一日環島 · 香港島', sub: '一個島。一天。一個挑戰。', date: '2026年12月12日',
       st_ready: '準備中', st_in_progress: '進行中', st_resting: '休息中', st_completed: '完成！', st_ended_early: '提早結束',
       delayed: '直播 · 延遲{n}分鐘', paused: '直播已暫停',

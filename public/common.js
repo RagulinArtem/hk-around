@@ -46,7 +46,7 @@
     return data;
   }
   function makeMap(id, cfg) {
-    const map = L.map(id, { zoomControl: true, attributionControl: true, zoomSnap: 0.25, zoomDelta: 0.5 });
+    const map = L.map(id, { zoomControl: true, attributionControl: true, zoomSnap: 0.5, zoomDelta: 1, wheelPxPerZoomLevel: 70, wheelDebounceTime: 20, inertiaDeceleration: 2600 });
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
     const base = L.tileLayer(cfg.tileUrl, { attribution: cfg.tileAttribution, subdomains: cfg.tileSubdomains || 'abc', maxZoom: 19, crossOrigin: false, className: 'tiles-base' });
     const topo = cfg.topoTileUrl ? L.tileLayer(cfg.topoTileUrl, { attribution: cfg.topoAttribution, subdomains: 'abc', maxZoom: 17, className: 'tiles-topo' }) : null;
@@ -75,6 +75,9 @@
     }
     return { done, rem };
   }
+  const ICON = (name, color, size = 18) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${(window.HK_ICONS || {})[name] || ''}</svg>`;
+  // teardrop map pin in a stage colour with a white disc and a line icon
+  const PIN = (name, color) => `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="44" viewBox="0 0 34 44"><path d="M17 43c0 0 15-15.2 15-26A15 15 0 0 0 2 17c0 10.8 15 26 15 26z" fill="${color}" stroke="#fff" stroke-width="2.5"/><circle cx="17" cy="17" r="10.5" fill="#fff"/><g transform="translate(8.6 8.6) scale(0.7)" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${(window.HK_ICONS || {})[name] || ''}</g></svg>`;
   const STAGE_COLORS = ['#E4572E', '#EC6FA0', '#F39237', '#2E9E5B', '#8DB83F', '#E3B505', '#2B7BB9', '#3B4BA8', '#16A3A3'];
-  window.HK = { el, fmtKm, fmtDur, fmtTime, fmtDateTime, ago, STATUS, TYPE_ICON, api, makeMap, splitRoute, TZ, STAGE_COLORS };
+  window.HK = { el, fmtKm, fmtDur, fmtTime, fmtDateTime, ago, STATUS, TYPE_ICON, api, makeMap, splitRoute, TZ, STAGE_COLORS, ICON, PIN };
 })();
