@@ -53,6 +53,7 @@
         <button id="btn-follow" class="chip chip-hot" data-i="latest"></button>
         <button id="btn-layer" class="chip" data-i="layer_terrain"></button>
         <button id="btn-stories" class="chip" data-i="layer_stories"></button>
+        <button id="btn-mem" class="chip on" data-i="layer_mem"></button>
         <button id="btn-bell" class="chip" title="Alerts">🔔</button>
       </div>
       <div id="freshness" class="freshness" hidden></div>
@@ -123,6 +124,13 @@
         <div id="messages" class="messages"></div>
       </div>
 
+      <div class="card quest" id="quest-card" hidden>
+        <div class="card-head"><h2>Artem's quest</h2><a class="chip q-link" href="/summary"></a></div>
+        <div class="q-sum muted small"></div>
+        <div class="q-bar"><i></i></div>
+        <div class="q-grid"></div>
+      </div>
+
       <div class="card" id="discover-card">
         <div class="card-head"><h2 data-i="discover"></h2><button class="chip dice" id="btn-dice" data-i="random"></button></div>
         <div class="kinds" id="kinds"></div>
@@ -172,6 +180,7 @@
   <script src="/common.js"></script>
   <script src="/app.js"></script>
   <script src="/fun.js"></script>
+  <script src="/quest.js"></script>
   <div id="passing" class="passing" hidden role="status" aria-live="polite"></div>
 </body>
 </html>

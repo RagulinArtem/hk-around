@@ -13,6 +13,7 @@ const { Social, CHEER_EMOJI } = require('./social');
 const { startBackups } = require('./backup');
 const { Stories, GUIDES } = require('./storiesvc');
 const { LiveGen } = require('./livegen');
+const { analyze } = require('./analytics');
 
 // ---------------------------------------------------------------- helpers
 function safeEqual(a, b) {
@@ -168,6 +169,23 @@ function createApp(cfg = config) {
     try { const r = social.post(req.body || {}, req.ip); res.json({ ok: true, ...r }); }
     catch (e) { res.status(e.status || 400).json(e.silent ? { ok: true } : { error: e.message }); }
   });
+  // ---------- analytics / achievements
+  const sumCache = { at: 0, v: null };
+  function summary(isPublic) {
+    const now = Date.now();
+    if (isPublic && sumCache.v && now - sumCache.at < 30000) return sumCache.v;
+    const st = svc.buildState({ isPublic });
+    const cutoff = isPublic ? svc.publicCutoff(now) : now + 600000;
+    const cheers = svc.db.prepare('SELECT COALESCE(SUM(n),0) n FROM cheers').get().n;
+    const messages = svc.db.prepare('SELECT COUNT(*) n FROM messages WHERE hidden = 0').get().n;
+    const v = analyze({ points: svc.sessionPoints(cutoff), expedition: svc.expedition(), checkpoints: st.checkpoints || [], journal: svc.journal({ isPublic }), cheers, messages, isPublic, nowRef: isPublic ? cutoff : now });
+    if (isPublic) { sumCache.at = now; sumCache.v = v; }
+    return v;
+  }
+  app.get('/api/public/summary', publicLimiter, (req, res) => {
+    try { res.set('Cache-Control', 'public, max-age=30'); res.json(summary(true)); } catch (e) { console.warn('[summary]', e.message); res.status(500).json({ error: 'unavailable' }); }
+  });
+
   app.get('/api/public/stories', publicLimiter, (req, res) => {
     const st = svc.buildState({ isPublic: true });
     res.set('Cache-Control', 'public, max-age=30');
@@ -456,6 +474,30 @@ function createApp(cfg = config) {
     res.json({ exported_at: new Date().toISOString(), expedition: svc.expedition(), checkpoints: svc.checkpoints(), journal: svc.journal({ isPublic: false }) });
   });
 
+  admin.get('/summary', (req, res) => res.json(summary(false)));
+  const csv = (rows, cols) => cols.join(',') + '\n' + rows.map((r) => cols.map((c) => { const v = r[c]; return v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v; }).join(',')).join('\n') + '\n';
+  const iso = (t) => (t ? new Date(t).toISOString() : '');
+  admin.get('/export/points.csv', (req, res) => {
+    const rows = svc.db.prepare('SELECT tst, received_at, lat, lon, acc, alt, vel, batt, source FROM gps_points ORDER BY tst').all().map((r) => ({ ...r, time_utc: iso(r.tst), received_utc: iso(r.received_at) }));
+    res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="hk62-gps-points.csv"');
+    res.send(csv(rows, ['time_utc', 'lat', 'lon', 'acc', 'alt', 'vel', 'batt', 'source', 'received_utc']));
+  });
+  admin.get('/export/minutes.csv', (req, res) => {
+    const s = summary(false);
+    const rows = s.minutes.map((m) => ({ ...m, time_utc: iso(m.t) }));
+    res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="hk62-by-minute.csv"');
+    res.send(csv(rows, ['time_utc', 'km', 'speed_kmh', 'lat', 'lon', 'batt']));
+  });
+  admin.get('/export/hours.csv', (req, res) => {
+    const s = summary(false);
+    res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="hk62-by-hour.csv"');
+    res.send(csv(s.hourly.map((h) => ({ ...h, from_utc: iso(h.from) })), ['hour', 'from_utc', 'km']));
+  });
+  admin.get('/export/all.json', (req, res) => {
+    res.set('Content-Disposition', 'attachment; filename="hk62-everything.json"');
+    res.json({ exported_at: new Date().toISOString(), expedition: svc.expedition(), summary: summary(false), checkpoints: svc.checkpoints(), journal: svc.journal({ isPublic: false }), cheers: svc.db.prepare('SELECT emoji, n FROM cheers').all(), messages: svc.db.prepare('SELECT id, name, text, reply, hidden, created_at FROM messages ORDER BY id').all() });
+  });
+
   app.use('/api/admin', admin);
 
   // ---------------------------------------------------------------- static
@@ -484,6 +526,7 @@ function createApp(cfg = config) {
     res.set('Cache-Control', 'no-cache').type('html').send(html);
   });
   app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
+  app.get('/summary', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'summary.html')));
   app.use(express.static(path.join(__dirname, '..', 'public'), { index: false, maxAge: '5m' }));
 
   app.use((req, res) => res.status(404).json({ error: 'Not found' }));

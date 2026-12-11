@@ -85,6 +85,29 @@
   function resetForm() { $('n-id').value = ''; $('n-title').value = ''; $('n-desc').value = ''; $('n-url').value = ''; $('n-photo').value = ''; $('n-vis').value = 'public'; $('n-loc').checked = true; $('note-h').textContent = 'Add journal entry'; $('n-cancel').hidden = true; }
   $('n-cancel').onclick = resetForm;
   $('tpls').replaceChildren(...TEMPLATES.map(([type, title]) => el('button', { type: 'button', class: 'mini', text: title, onclick: () => { $('n-type').value = type; $('n-title').value = title; } })));
+  // ---- offline outbox: text entries made without signal are kept on the phone and sent later
+  const OUTBOX = 'hk_outbox';
+  const outbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX) || '[]'); } catch { return []; } };
+  const saveOutbox = (q) => { try { localStorage.setItem(OUTBOX, JSON.stringify(q.slice(-50))); } catch { /* full */ } renderOutbox(); };
+  function renderOutbox() { const n = outbox().length; const b = $('outbox'); if (b) { b.hidden = !n; b.textContent = `📤 ${n} waiting to send (no signal). Retrying automatically.`; } }
+  const isNetErr = (err) => !err.status; // fetch threw: offline / timeout
+  async function sendOrQueue(url, body) {
+    try { return await A(url, { method: 'POST', body: JSON.stringify(body) }); }
+    catch (err) { if (!isNetErr(err)) throw err; const q = outbox(); q.push({ url, body, at: Date.now() }); saveOutbox(q); toast('No signal: saved on this phone, will send automatically'); return { queued: true }; }
+  }
+  async function flushOutbox() {
+    const q = outbox(); if (!q.length) return;
+    const rest = [];
+    for (const it of q) {
+      try { await A(it.url, { method: 'POST', body: JSON.stringify(it.body) }); }
+      catch (err) { if (isNetErr(err) || err.status === 401) rest.push(it); /* 4xx validation errors are dropped */ }
+    }
+    saveOutbox(rest);
+    if (rest.length < q.length) { toast(`Sent ${q.length - rest.length} saved item(s) ✓`); refresh().catch(() => {}); }
+  }
+  setInterval(() => flushOutbox().catch(() => {}), 20000);
+  window.addEventListener('online', () => flushOutbox().catch(() => {}));
+
   // Convert any browser-decodable image (incl. iPhone HEIC in Safari) to JPEG before upload,
   // because the server cannot decode HEVC-based HEIC. Falls back to the original file.
   async function toJpeg(file) {
@@ -123,8 +146,8 @@
       const t = $('s-title').value.trim(), b = $('s-body').value.trim();
       const body = { kind: $('s-kind').value, title: { en: t, ru: t }, body: { en: b, ru: b }, use_last_location: $('s-loc').checked };
       if (file) body.photo = await uploadPhoto(file);
-      await A('/api/admin/stories', { method: 'POST', body: JSON.stringify(body) });
-      toast('Added ✓'); $('s-title').value = ''; $('s-body').value = ''; $('s-photo').value = ''; renderStories();
+      const r = await sendOrQueue('/api/admin/stories', body);
+      if (!r.queued) toast('Added ✓'); $('s-title').value = ''; $('s-body').value = ''; $('s-photo').value = ''; renderStories();
     } catch (err) { if (err.status === 401) showLogin(); else toast(err.message, true); }
     finally { btn.disabled = false; }
   };
@@ -142,7 +165,7 @@
       const body = { type: $('n-type').value, title: $('n-title').value, description: $('n-desc').value, visibility: $('n-vis').value, external_url: $('n-url').value || '' };
       if (photo) body.photo = photo;
       if (id) await A(`/api/admin/journal/${id}`, { method: 'PUT', body: JSON.stringify(body) });
-      else await A('/api/admin/journal', { method: 'POST', body: JSON.stringify({ ...body, attach_location: $('n-loc').checked }) });
+      else await sendOrQueue('/api/admin/journal', { ...body, attach_location: $('n-loc').checked });
       toast('Saved ✓'); resetForm(); await refresh();
     } catch (err) { if (err.status === 401) showLogin(); else toast(err.message, true); }
     finally { btn.disabled = false; btn.textContent = 'Save entry'; }
@@ -319,6 +342,8 @@
     }
     await refresh();
     renderStories();
+    renderOutbox();
+    flushOutbox().catch(() => {});
   }
 
   try { await A('/api/admin/state'); await start(); } catch { showLogin(); }

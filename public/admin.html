@@ -28,6 +28,7 @@
   </div>
 
   <div class="wrap" id="main-view" hidden>
+    <div class="card" id="outbox" hidden style="background:#fff4e6;font-weight:700"></div>
     <div class="card sos">
       <div><b>Emergency: call 999.</b><div class="muted small">Enable HKSOS app. This site is not an emergency system and doesn't replace offline navigation.</div></div>
       <a class="call" href="tel:999">999</a>
@@ -94,8 +95,9 @@
     </div>
 
     <form class="card" id="story-form">
-      <h2 style="margin-bottom:8px">Add story / moment to the map</h2>
-      <div class="row"><label>Kind <select id="s-kind"><option value="personal">Personal moment</option><option value="tip">Tip</option><option value="legend">Legend</option><option value="history">History</option><option value="food">Food</option><option value="nature">Nature</option><option value="stat">Number</option></select></label></div>
+      <h2 style="margin-bottom:8px">💭 Add a memory / story to the map</h2>
+      <p class="muted small" style="margin:0 0 6px">What do you think about this place? It appears as a 💭 memory on the public map at your current GPS position.</p>
+      <div class="row"><label>Kind <select id="s-kind"><option value="personal">💭 My memory / thought</option><option value="tip">Tip</option><option value="legend">Legend</option><option value="history">History</option><option value="food">Food</option><option value="nature">Nature</option><option value="stat">Number</option></select></label></div>
       <label>Title <input id="s-title" maxlength="120" required></label>
       <label>Text <textarea id="s-body" maxlength="900" rows="3" required></textarea></label>
       <label>Photo (optional) <input id="s-photo" type="file" accept="image/*"></label>

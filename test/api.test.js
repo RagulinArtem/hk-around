@@ -249,6 +249,24 @@ test('HK62 end-to-end', async (t) => {
     assert.equal((await fetch(base + '/api/admin/stories')).status, 401);
   });
 
+  await t.test('analytics: public summary has no coordinates, admin exports are complete', async () => {
+    let r = await fetch(base + '/api/public/summary');
+    assert.equal(r.status, 200);
+    const pub = await r.json();
+    assert.ok(pub.totals.km > 1, 'distance computed');
+    assert.ok(pub.hourly.length >= 1 && pub.minutes.length > 10);
+    assert.ok(pub.minutes.every((m) => m.lat === undefined && m.lon === undefined), 'no positions in public summary');
+    assert.ok(pub.achievements.find((a) => a.id === 'first-step').at, 'first-step unlocked');
+    assert.equal((await fetch(base + '/api/admin/summary')).status, 401);
+    assert.equal((await fetch(base + '/api/admin/export/points.csv')).status, 401);
+    const adm = await (await fetch(base + '/api/admin/summary', { headers: admin })).json();
+    assert.ok(adm.minutes.some((m) => m.lat != null));
+    const csvText = await (await fetch(base + '/api/admin/export/points.csv', { headers: admin })).text();
+    const n = ctx.svc.db.prepare('SELECT COUNT(*) n FROM gps_points').get().n;
+    assert.equal(csvText.trim().split('\n').length, n + 1, 'every stored point exported');
+    for (const u of ['minutes.csv', 'hours.csv', 'all.json']) assert.equal((await fetch(base + '/api/admin/export/' + u, { headers: admin })).status, 200, u);
+  });
+
   await t.test('pause sharing freezes public data', async () => {
     await post(base, '/api/admin/action', { action: 'pause_sharing' }, admin);
     ctx.svc.invalidate();

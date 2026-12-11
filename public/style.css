@@ -279,3 +279,26 @@ html, body { overflow-x: hidden; }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 .logo.dragon { animation: spin 1.2s ease 2; }
 @keyframes spin { to { transform: rotate(360deg) scale(1.08); } }
+.quest .q-bar { height: 10px; border-radius: 99px; background: #eef3f8; overflow: hidden; margin: 6px 0 10px; }
+.quest .q-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #E4572E, #F39237, #E3B505, #2E9E5B, #2B7BB9); transition: width .8s ease; }
+.q-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.ach { border-radius: 14px; padding: 8px 6px; text-align: center; background: #f3f5f8; color: #8a95a5; font-size: 12px; line-height: 1.2; filter: grayscale(1); }
+.ach.on { background: linear-gradient(160deg, #fff7e6, #ffe9f1); color: var(--ink); filter: none; box-shadow: 0 2px 10px rgba(228,87,46,.15); animation: achpop .5s ease; }
+.ach-e { display: block; font-size: 24px; margin-bottom: 3px; }
+.ach-t { display: block; font-weight: 800; }
+.ach-w { display: block; opacity: .7; margin-top: 2px; }
+@keyframes achpop { 0% { transform: scale(.8); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.sum-main { max-width: 860px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
+.sum-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.sum-tiles .tile { background: #fff; border-radius: 16px; padding: 12px 14px; border-top: 5px solid var(--c); box-shadow: 0 2px 10px rgba(20,40,80,.06); display: grid; gap: 4px; }
+.sum-tiles .tile b { font-size: 22px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.stage-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-left: 5px solid var(--c); margin: 6px 0; background: #fafcff; border-radius: 10px; }
+.mem-pin { position: relative; }
+.mem-pin .mem-ph { display: block; width: 46px; height: 46px; border-radius: 50%; background-size: cover; background-position: center; border: 3px solid #EC6FA0; box-shadow: 0 4px 14px rgba(236,111,160,.45); background-color: #fff; animation: memglow 3s ease-in-out infinite; }
+.mem-pin .mem-ph.heart { display: grid; place-items: center; font-size: 22px; }
+.mem-pin i { position: absolute; right: -6px; top: -6px; font-style: normal; font-size: 16px; }
+@keyframes memglow { 50% { box-shadow: 0 4px 22px rgba(236,111,160,.8); } }
+.mem-kicker { font-size: 12px; font-weight: 800; color: #EC6FA0; margin-bottom: 4px; }
+#btn-mem.on { background: #EC6FA0; color: #fff; }
+.ach.more { border: 0; cursor: pointer; font-weight: 800; font-size: 15px; font-family: inherit; }

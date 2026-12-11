@@ -16,7 +16,7 @@
 
   const map = makeMap('map', cfg);
   window.HK_MAP = map;
-  const layers = { stages: L.layerGroup().addTo(map), track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), stories: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map), me: null };
+  const layers = { stages: L.layerGroup().addTo(map), track: L.layerGroup().addTo(map), cps: L.layerGroup().addTo(map), stories: L.layerGroup().addTo(map), memories: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map), me: null };
   let route = null, state = null, social = null, journal = [], routeBounds = null, firstFit = true;
   const poiMarkers = new Map();
 
@@ -234,8 +234,19 @@
     layers.stories.clearLayers();
     storyVis();
     if (!storiesOn) return;
+    layers.memories.clearLayers();
     for (const st of storiesData) {
-      if (st.lat == null) continue;
+      if (st.lat == null || st.kind !== 'personal') continue;
+      const thumb = st.img ? st.img.replace(/\.jpg$/, '_t.jpg') : null;
+      const html = thumb ? `<span class="mem-ph" style="background-image:url('${thumb}')"></span><i>💭</i>` : '<span class="mem-ph heart">❤️</span>';
+      const icon = L.divIcon({ className: 'mem-pin', html, iconSize: [46, 46], iconAnchor: [23, 23], popupAnchor: [0, -20] });
+      L.marker([st.lat, st.lon], { icon, keyboard: false, zIndexOffset: 400 })
+        .bindTooltip(el('span', { text: I.tr(st.title) }), { direction: 'top', offset: [0, -20] })
+        .bindPopup(() => el('div', { class: 'story-card-pop mem-pop' }, el('div', { class: 'mem-kicker', text: t('mem_kicker') }), st.img ? el('img', { src: thumb, alt: '', style: 'width:100%;border-radius:10px;margin-bottom:6px;cursor:zoom-in', onclick: () => { lb.querySelector('img').src = st.img; lb.showModal(); } }) : null, el('b', { text: I.tr(st.title) }), el('p', { text: I.tr(st.body) })), { maxWidth: 300 })
+        .addTo(layers.memories);
+    }
+    for (const st of storiesData) {
+      if (st.lat == null || st.kind === 'personal') continue;
       const [ic, col] = KIND[st.kind] || KIND.tip;
       const icon = L.divIcon({ className: 'story-pin', html: `<span style="--c:${col}">${ICON(ic, col, 14)}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
       L.marker([st.lat, st.lon], { icon, keyboard: false, zIndexOffset: 100 })
@@ -307,6 +318,7 @@
   // story pins appear from zoom 12 so the whole-island view stays clean
   const storyVis = () => { const show = storiesOn && map.getZoom() >= 12; if (show && !map.hasLayer(layers.stories)) layers.stories.addTo(map); if (!show && map.hasLayer(layers.stories)) map.removeLayer(layers.stories); };
   map.on('zoomend', storyVis);
+  $('btn-mem').onclick = () => { const on = !map.hasLayer(layers.memories); if (on) layers.memories.addTo(map); else map.removeLayer(layers.memories); $('btn-mem').classList.toggle('on', on); };
   $('btn-stories').onclick = () => { storiesOn = !storiesOn; $('btn-stories').classList.toggle('on', storiesOn); renderStories(); };
   function renderGuides() {
     $('guides').replaceChildren(...(cfg.guides || []).map((g) => el('a', { class: 'guide', href: g.url, target: '_blank', rel: 'noopener noreferrer' }, g.title, el('span', { text: I.tr(g.note) }))));
