@@ -45,7 +45,7 @@ const config = {
   topoAttribution: env.TOPO_TILE_ATTRIBUTION || 'Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | Style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
   // optional AI (OpenRouter). Site works fully without it.
   openrouterKey: env.OPENROUTER_API_KEY || '',
-  openrouterModels: (env.OPENROUTER_MODEL || 'google/gemini-2.5-flash,openai/gpt-4o-mini,anthropic/claude-3.5-haiku').split(',').map((s) => s.trim()).filter(Boolean),
+  openrouterModels: (env.OPENROUTER_MODEL || 'openai/gpt-4o-mini,anthropic/claude-3.5-haiku').split(',').map((s) => s.trim()).filter(Boolean),
   aiHourlyLimit: num(env.AI_HOURLY_LIMIT, 40),
   messagesDailyLimit: num(env.MESSAGES_DAILY_LIMIT, 500),
   backupKeep: num(env.BACKUP_KEEP, 72),

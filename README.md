@@ -109,3 +109,10 @@ GPS_USER=artem GPS_PASSWORD=… ./scripts/test-owntracks.sh https://YOUR-DOMAIN
 ## Route data
 
 `data/route.gpx` is the "62KM Hong Kong Island Coastal Trail Loop" GPX, from TrailWatch / coastaltrailchallenge.hk. On import it is reversed to counter-clockwise, rotated to start in Pok Fu Lam and closed. The measured length is **59.3 km**, with about 1,900 m of planned elevation gain. **The licence for publishing this track has not been verified.** Check the terms on coastaltrailchallenge.hk before you make the site public. The repository is private for that reason.
+
+## v2 notes
+
+* **Languages:** EN / RU / 中文 switcher on the public page (`public/i18n.js`). POI texts are in `src/pois.js`.
+* **Audience:** viewers can send emoji cheers and short messages (max 280 chars, no links, 3 per 10 min per sender, 500 per day in total). In `/admin` you can hide, reply to, or block a sender, and switch the mode between open, moderated and closed.
+* **AI (optional):** set `OPENROUTER_API_KEY`. POI "Tell me more" texts are cached in `ai_cache` forever. OpenRouter refuses requests from some server regions (it does from the Timeweb VPS). In that case, generate the texts from another machine and insert them into `ai_cache` (`key = poi:<id>:<lang>`). The site works fully without AI.
+* **Backups:** the app writes an online SQLite snapshot to `data/backups/` every hour and keeps the newest `BACKUP_KEEP` (72).
