@@ -21,16 +21,17 @@ class AI {
     return this.calls.length < this.config.aiHourlyLimit;
   }
 
-  async complete(messages, { maxTokens = 260, timeoutMs = 15000 } = {}) {
+  async complete(messages, { maxTokens = 260, timeoutMs = 15000, json = false } = {}) {
     if (!this.enabled() || !this.budgetOk()) return null;
     this.calls.push(Date.now());
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const body = { messages, max_tokens: maxTokens, temperature: 0.7 };
+      if (json) body.response_format = { type: 'json_object' };
       const models = this.config.openrouterModels;
       if (models.length > 1) body.models = models; else body.model = models[0];
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      const res = await fetch(`${this.config.openrouterBase || 'https://openrouter.ai/api/v1'}/chat/completions`, {
         method: 'POST',
         signal: ctrl.signal,
         headers: { Authorization: `Bearer ${this.config.openrouterKey}`, 'Content-Type': 'application/json', 'X-Title': 'HK Around' },
@@ -41,7 +42,7 @@ class AI {
       const text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
       if (typeof text !== 'string' || !text.trim()) { this.lastError = 'empty'; return null; }
       this.lastError = null;
-      return { text: text.trim().slice(0, 1500), model: j.model || '' };
+      return { text: text.trim().slice(0, json ? 8000 : 1500), model: j.model || '' };
     } catch (e) {
       this.lastError = e.name === 'AbortError' ? 'timeout' : 'network';
       console.warn('[ai] failed:', this.lastError);

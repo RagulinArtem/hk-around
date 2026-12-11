@@ -12,6 +12,7 @@ const { AI } = require('./ai');
 const { Social, CHEER_EMOJI } = require('./social');
 const { startBackups } = require('./backup');
 const { Stories, GUIDES } = require('./storiesvc');
+const { LiveGen } = require('./livegen');
 
 // ---------------------------------------------------------------- helpers
 function safeEqual(a, b) {
@@ -42,6 +43,8 @@ function createApp(cfg = config) {
   const ai = new AI(cfg, svc.db);
   const social = new Social(cfg, svc.db, svc.settings);
   const stories = new Stories(svc.db, svc.settings);
+  const liveGen = new LiveGen({ cfg, svc, ai, stories });
+  if (!cfg.demo) liveGen.start();
   const avatarDir = path.join(__dirname, '..', 'public', 'img', 'artem');
   const photos = (() => { try { return fs.readdirSync(avatarDir).filter((f) => /^p\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1))); } catch { return []; } })();
   const app = express();
@@ -342,6 +345,8 @@ function createApp(cfg = config) {
     res.status(ok ? 200 : 404).json({ ok });
   });
   admin.get('/stories', (req, res) => res.json(stories.adminList()));
+  admin.get('/ai/status', (req, res) => res.json({ enabled: ai.enabled(), lastError: ai.lastError, gen: liveGen.last, made: liveGen.made }));
+  admin.post('/ai/gen-now', async (req, res) => { await liveGen.tick(); res.json({ ok: true, gen: liveGen.last, lastError: ai.lastError }); });
   admin.post('/stories', (req, res) => {
     try {
       const b = req.body || {};
@@ -490,6 +495,7 @@ function createApp(cfg = config) {
   });
 
   app.locals.svc = svc;
+  app.locals.liveGen = liveGen;
   app.locals.ai = ai;
   app.locals.social = social;
   return app;
