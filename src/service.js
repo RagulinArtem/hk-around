@@ -289,8 +289,8 @@ class Service {
   }
 
   addJournal(j) {
-    const r = this.db.prepare(`INSERT INTO journal_entries(type, title, description, photo, external_url, checkpoint_id, lat, lon, visibility, ts, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(j.type, j.title, j.description || null, j.photo || null, j.external_url || null, j.checkpoint_id || null, j.lat ?? null, j.lon ?? null, j.visibility || 'public', j.ts || Date.now(), Date.now());
+    const r = this.db.prepare(`INSERT INTO journal_entries(type, title, description, photo, external_url, checkpoint_id, lat, lon, visibility, ts, auto_key, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(j.type, j.title, j.description || null, j.photo || null, j.external_url || null, j.checkpoint_id || null, j.lat ?? null, j.lon ?? null, j.visibility || 'public', j.ts || Date.now(), j.auto_key || null, Date.now());
     this.invalidate();
     return r.lastInsertRowid;
   }

@@ -39,11 +39,21 @@
   };
   const TYPE_ICON = { start: '🚩', sunrise: '🌅', checkpoint: '📍', breakfast: '🥐', lunch: '🍜', dinner: '🍽️', rest: '⏸', photo: '📷', weather: '🌦️', milestone: '🏅', route_change: '↪︎', sunset: '🌇', finish: '🏁', note: '✎' };
   async function api(url, opts = {}) {
-    const res = await fetch(url, { credentials: 'same-origin', ...opts, headers: { ...(opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...(opts.admin ? { 'X-HK-Admin': '1' } : {}), ...(opts.headers || {}) } });
-    let data = null;
-    try { data = await res.json(); } catch { /* ignore */ }
-    if (!res.ok) { const err = new Error((data && data.error) || `HTTP ${res.status}`); err.status = res.status; throw err; }
-    return data;
+    const { admin, timeoutMs, signal: callerSignal, ...fetchOpts } = opts;
+    const ctrl = new AbortController();
+    const timeout = Number.isFinite(timeoutMs) ? timeoutMs : (fetchOpts.body instanceof FormData ? 30000 : 12000);
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    if (callerSignal) {
+      if (callerSignal.aborted) ctrl.abort();
+      else callerSignal.addEventListener('abort', () => ctrl.abort(), { once: true });
+    }
+    try {
+      const res = await fetch(url, { credentials: 'same-origin', ...fetchOpts, signal: ctrl.signal, headers: { ...(fetchOpts.body && !(fetchOpts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...(admin ? { 'X-HK-Admin': '1' } : {}), ...(fetchOpts.headers || {}) } });
+      let data = null;
+      try { data = await res.json(); } catch { /* ignore */ }
+      if (!res.ok) { const err = new Error((data && data.error) || `HTTP ${res.status}`); err.status = res.status; throw err; }
+      return data;
+    } finally { clearTimeout(timer); }
   }
   function makeMap(id, cfg) {
     const map = L.map(id, { zoomControl: true, attributionControl: true, zoomSnap: 0.5, zoomDelta: 1, wheelPxPerZoomLevel: 70, wheelDebounceTime: 20, inertiaDeceleration: 2600 });

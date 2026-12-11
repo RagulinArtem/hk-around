@@ -18,8 +18,12 @@
     setTimeout(() => t.remove(), err ? 5000 : 2500);
   }
   async function run(label, fn) {
-    try { const r = await fn(); toast(`${label} ✓`); await refresh(); return r; }
-    catch (e) { if (e.status === 401) return showLogin(); toast(`${label} failed: ${e.message}`, true); }
+    try {
+      const r = await fn();
+      toast(r && r.queued ? `${label} queued — will send when signal returns` : `${label} ✓`);
+      if (!(r && r.queued)) { try { await refresh(); } catch { /* the write may already have succeeded */ } }
+      return r;
+    } catch (e) { if (e.status === 401) return showLogin(); toast(`${label} failed: ${e.message}`, true); }
   }
   function showLogin() { $('login-view').hidden = false; $('main-view').hidden = true; }
 
@@ -67,7 +71,7 @@
     const b = $('btn-sendloc'); b.disabled = true; b.textContent = '📍 Locating…';
     try {
       const p = await getPosition();
-      await run('Location sent', () => A('/api/admin/location', { method: 'POST', body: JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, tst: p.timestamp }) }));
+      await run('Location sent', () => sendOrQueue('/api/admin/location', { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, tst: p.timestamp }));
     } catch (e) { toast(e.message, true); }
     finally { b.disabled = false; b.textContent = '📍 Send Current Location'; }
   };
@@ -91,6 +95,7 @@
   const saveOutbox = (q) => { try { localStorage.setItem(OUTBOX, JSON.stringify(q.slice(-50))); } catch { /* full */ } renderOutbox(); };
   function renderOutbox() { const n = outbox().length; const b = $('outbox'); if (b) { b.hidden = !n; b.textContent = `📤 ${n} waiting to send (no signal). Retrying automatically.`; } }
   const isNetErr = (err) => !err.status; // fetch threw: offline / timeout
+  const clientId = () => (window.crypto && typeof window.crypto.randomUUID === 'function' ? window.crypto.randomUUID().replace(/-/g, '') : `${Date.now()}_${Math.random().toString(36).slice(2)}`);
   async function sendOrQueue(url, body) {
     try { return await A(url, { method: 'POST', body: JSON.stringify(body) }); }
     catch (err) { if (!isNetErr(err)) throw err; const q = outbox(); q.push({ url, body, at: Date.now() }); saveOutbox(q); toast('No signal: saved on this phone, will send automatically'); return { queued: true }; }
@@ -98,9 +103,14 @@
   async function flushOutbox() {
     const q = outbox(); if (!q.length) return;
     const rest = [];
-    for (const it of q) {
+    for (let i = 0; i < q.length; i++) {
+      const it = q[i];
       try { await A(it.url, { method: 'POST', body: JSON.stringify(it.body) }); }
-      catch (err) { if (isNetErr(err) || err.status === 401) rest.push(it); /* 4xx validation errors are dropped */ }
+      catch (err) {
+        if (isNetErr(err)) { rest.push(it, ...q.slice(i + 1)); break; }
+        if (err.status === 401) rest.push(it); /* keep until the admin logs in again */
+        /* other 4xx validation errors are dropped */
+      }
     }
     saveOutbox(rest);
     if (rest.length < q.length) { toast(`Sent ${q.length - rest.length} saved item(s) ✓`); refresh().catch(() => {}); }
@@ -144,7 +154,7 @@
     try {
       const file = $('s-photo').files[0];
       const t = $('s-title').value.trim(), b = $('s-body').value.trim();
-      const body = { kind: $('s-kind').value, title: { en: t, ru: t }, body: { en: b, ru: b }, use_last_location: $('s-loc').checked };
+      const body = { sid: clientId(), kind: $('s-kind').value, title: { en: t, ru: t }, body: { en: b, ru: b }, use_last_location: $('s-loc').checked };
       if (file) body.photo = await uploadPhoto(file);
       const r = await sendOrQueue('/api/admin/stories', body);
       if (!r.queued) toast('Added ✓'); $('s-title').value = ''; $('s-body').value = ''; $('s-photo').value = ''; renderStories();
@@ -162,7 +172,7 @@
       if (file) {
         photo = await uploadPhoto(file);
       }
-      const body = { type: $('n-type').value, title: $('n-title').value, description: $('n-desc').value, visibility: $('n-vis').value, external_url: $('n-url').value || '' };
+      const body = { type: $('n-type').value, title: $('n-title').value, description: $('n-desc').value, visibility: $('n-vis').value, external_url: $('n-url').value || '', client_id: clientId() };
       if (photo) body.photo = photo;
       if (id) await A(`/api/admin/journal/${id}`, { method: 'PUT', body: JSON.stringify(body) });
       else await sendOrQueue('/api/admin/journal', { ...body, attach_location: $('n-loc').checked });

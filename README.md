@@ -69,7 +69,9 @@ If OwnTracks fails, use **Send Current Location** in `/admin` (browser geolocati
 
 ## Admin panel
 
-Start / Pause (Rest) / Resume / Check In / Send Current Location / Add Note / Upload Photo / Complete Stage / Skip Stage / Finish / End Early / Pause Public Sharing. The panel also has journal editing (edit, delete, toggle private), checkpoint correction (km along the route, name, target time, manual status), delay and privacy settings, route GPX import (direction, new start point), final Strava GPX import (stored separately from live data, shown publicly only if you choose it), GPX/JSON export, "Undo start" and "Reopen". The top of the panel has a `tel:999` button and an HKSOS reminder. This site is **not** an emergency system.
+Start / Pause (Rest) / Resume / Check In / Send Current Location / Add Note / Upload Photo / Complete Stage / Skip Stage / Finish / End Early / Pause Public Sharing. The panel also has journal editing (edit, delete, toggle private), checkpoint correction (km along the route, name, target time, manual status), delay and privacy settings, route GPX import (direction, new start point), final Strava GPX import (stored separately from live data, shown publicly only if you choose it), GPX/JSON/CSV export, "Undo start" and "Reopen". The top of the panel has a `tel:999` button and an HKSOS reminder. This site is **not** an emergency system.
+
+The admin page has a small offline outbox for manual GPS fixes, journal notes and text stories. It stores JSON in the phone browser, retries after the connection returns, and uses client IDs so a lost response cannot duplicate a note. Photos still need a connection for the upload itself. The main location channel is OwnTracks: its HTTP mode queues publishes while the endpoint is unreachable, and this server accepts queued batches and ignores duplicate fixes. Claude, OpenRouter and the admin browser page are not required for GPS ingestion or the public site to run.
 
 ## How the numbers are computed
 
@@ -91,6 +93,8 @@ Start / Pause (Rest) / Resume / Check In / Send Current Location / Add Note / Up
 
 `GET /api/public/state`, `GET /api/public/route`, `GET /api/public/journal`, `POST /api/owntracks` (Basic auth; returns `[]`), `POST /api/admin/login`, `GET /api/admin/state`, `POST /api/admin/location`, `POST /api/admin/action`, `POST|GET /api/admin/journal`, `PUT|DELETE /api/admin/journal/:id`, `PUT /api/admin/checkpoints/:id`, `POST /api/admin/settings`, `POST /api/admin/upload`, `POST /api/admin/import-gpx`, `GET /api/admin/export-gpx`, `GET /api/admin/export-journal`, `GET /health`.
 
+Admin analytics exports are available at `/api/admin/export/points.csv`, `/api/admin/export/minutes.csv`, `/api/admin/export/hours.csv`, `/api/admin/export/achievements.csv` and `/api/admin/export/all.json`. The last one includes the derived summary, every achievement timestamp, journal, stories, cheers and messages.
+
 Admin endpoints need the signed HttpOnly SameSite=Strict cookie and an `X-HK-Admin: 1` header (CSRF protection). The app also uses rate limiting, body-size limits, parameterized SQL, and GPX parsing without DTD/entities.
 
 ## Backup
@@ -105,6 +109,17 @@ Test OwnTracks from the command line:
 ```bash
 GPS_USER=artem GPS_PASSWORD=… ./scripts/test-owntracks.sh https://YOUR-DOMAIN
 ```
+
+### Morning runbook
+
+```bash
+docker compose ps
+curl -fsS https://YOUR-DOMAIN/health
+GPS_USER=artem GPS_PASSWORD=… ./scripts/test-owntracks.sh https://YOUR-DOMAIN
+./scripts/backup.sh ./backups
+```
+
+Then open `/admin`, confirm the latest GPS fix and battery value, and keep the OwnTracks app in Move mode with iOS Location set to Always and Precise Location enabled. A temporary loss of cellular service is expected to recover through OwnTracks' queue; the admin outbox is an additional fallback for manual fixes and notes.
 
 ## Route data
 

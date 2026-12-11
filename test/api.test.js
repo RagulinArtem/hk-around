@@ -164,6 +164,11 @@ test('HK62 end-to-end', async (t) => {
     r = await post(base, '/api/admin/journal', { type: 'note', title: 'fresh', ts: Date.now() }, admin);
     assert.equal((await post(base, '/api/admin/journal', { type: 'bogus', title: 'x' }, admin)).status, 400);
     assert.equal((await post(base, '/api/admin/journal', { type: 'note', title: 'x', external_url: 'javascript:alert(1)' }, admin)).status, 400);
+    const offlineJournal = { type: 'note', title: 'Offline note', client_id: 'offline_test_123456789' };
+    const firstOffline = await post(base, '/api/admin/journal', offlineJournal, admin);
+    const secondOffline = await post(base, '/api/admin/journal', offlineJournal, admin);
+    assert.equal(firstOffline.status, 200); assert.equal(secondOffline.status, 200);
+    assert.equal((await firstOffline.clone().json()).id, (await secondOffline.json()).id, 'offline replay is idempotent');
     const pubJ = await (await fetch(base + '/api/public/journal')).json();
     assert.ok(pubJ.find((j) => j.title === 'Breakfast in Stanley'));
     assert.ok(!pubJ.find((j) => j.title === 'secret'), 'private hidden');
@@ -264,7 +269,9 @@ test('HK62 end-to-end', async (t) => {
     const csvText = await (await fetch(base + '/api/admin/export/points.csv', { headers: admin })).text();
     const n = ctx.svc.db.prepare('SELECT COUNT(*) n FROM gps_points').get().n;
     assert.equal(csvText.trim().split('\n').length, n + 1, 'every stored point exported');
-    for (const u of ['minutes.csv', 'hours.csv', 'all.json']) assert.equal((await fetch(base + '/api/admin/export/' + u, { headers: admin })).status, 200, u);
+    for (const u of ['minutes.csv', 'hours.csv', 'achievements.csv', 'all.json']) assert.equal((await fetch(base + '/api/admin/export/' + u, { headers: admin })).status, 200, u);
+    const everything = await (await fetch(base + '/api/admin/export/all.json', { headers: admin })).json();
+    assert.ok(Array.isArray(everything.stories), 'full JSON includes quest stories');
   });
 
   await t.test('pause sharing freezes public data', async () => {

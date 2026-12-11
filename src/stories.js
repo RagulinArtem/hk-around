@@ -89,6 +89,25 @@ module.exports = [
   { id: 'weather-dec', kind: 'nature', lat: 22.2520, lon: 114.2100,
     title: { en: 'December weather', ru: 'Погода в декабре' },
     body: { en: 'December is one of the best hiking months in Hong Kong: dry, sunny, typically around 15–21 °C. Sunrise is about 06:55, sunset about 17:45.', ru: 'Декабрь — один из лучших месяцев для походов в Гонконге: сухо, солнечно, обычно 15–21 °C. Рассвет около 06:55, закат около 17:45.' } },
+  // --- Field missions: tiny prompts for Artem and the people following along
+  { id: 'mission-first-light', kind: 'tip', lat: 22.2600, lon: 114.1300,
+    title: { en: 'MISSION 01 · Catch the first light', ru: 'МИССИЯ 01 · Поймать первый свет' },
+    body: { en: 'When the sky turns blue, record one sound you can hear before the city wakes up. Viewers: send 🌅 when you spot the sunrise moment.', ru: 'Когда небо посинеет, запиши один звук, который слышен до пробуждения города. Зрители: отправляйте 🌅, когда заметите рассвет.' } },
+  { id: 'mission-two-worlds', kind: 'tip', lat: 22.2490, lon: 114.2200,
+    title: { en: 'MISSION 02 · Two worlds in one frame', ru: 'МИССИЯ 02 · Два мира в одном кадре' },
+    body: { en: 'Find a frame with concrete and jungle together. Artem can log the contrast; viewers can guess which side will win by the end of the day.', ru: 'Найди кадр, где бетон и джунгли попали вместе. Артём может отметить контраст, а зрители — угадать, какая сторона победит к концу дня.' } },
+  { id: 'mission-dragon', kind: 'tip', lat: 22.2330, lon: 114.2440,
+    title: { en: 'MISSION 03 · Wake the Dragon', ru: 'МИССИЯ 03 · Разбудить дракона' },
+    body: { en: 'At Dragon’s Back, choose one word for the view and keep it for the finish. Viewers: send 🐉, but do not summon a headwind.', ru: 'На Спине Дракона выбери одно слово для вида и сохрани его до финиша. Зрители: отправляйте 🐉, но не вызывайте встречный ветер.' } },
+  { id: 'mission-halfway', kind: 'tip', lat: 22.2450, lon: 114.2480,
+    title: { en: 'MISSION 04 · Halfway reset', ru: 'МИССИЯ 04 · Перезагрузка на полпути' },
+    body: { en: 'Pause for one honest sentence: what is working, what hurts, and what the next 10 km need. Viewers: reply with one useful word, not a motivational essay.', ru: 'Остановись на одну честную фразу: что работает, что болит и что нужно следующим 10 км. Зрители: ответьте одним полезным словом, не мотивационной простынёй.' } },
+  { id: 'mission-city-lights', kind: 'tip', lat: 22.2900, lon: 114.2050,
+    title: { en: 'MISSION 05 · Beat the ding-ding', ru: 'МИССИЯ 05 · Обогнать динь-динь' },
+    body: { en: 'On the north shore, notice one tiny detail the moving city usually hides. Viewers: if a tram appears before the next update, send 🚋.', ru: 'На северном берегу заметь одну маленькую деталь, которую обычно прячет движущийся город. Зрители: если до следующего обновления появится трамвай, отправляйте 🚋.' } },
+  { id: 'mission-postcard', kind: 'tip', lat: 22.2830, lon: 114.1280,
+    title: { en: 'MISSION 06 · Final postcard', ru: 'МИССИЯ 06 · Финальная открытка' },
+    body: { en: 'Before the last climb, pick the image you want to remember from this island. At the finish, compare it with the first-light sound. Viewers: save your own favourite moment too.', ru: 'Перед последним подъёмом выбери образ, который хочешь запомнить об этом острове. На финише сравни его со звуком первого света. Зрители: сохраните и свой любимый момент.' } },
 ];
 
 // Reading list shown in the "Local guides" card

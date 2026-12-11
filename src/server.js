@@ -342,6 +342,15 @@ function createApp(cfg = config) {
   admin.post('/journal', (req, res) => {
     try {
       const j = validJournal(req.body, false);
+      // The browser keeps this request in an offline outbox. If the response is
+      // lost after SQLite committed, replaying it must not create a duplicate.
+      const clientId = typeof req.body.client_id === 'string' && /^[A-Za-z0-9_-]{16,80}$/.test(req.body.client_id)
+        ? `client:${req.body.client_id}` : null;
+      if (clientId) {
+        const existing = svc.db.prepare('SELECT id FROM journal_entries WHERE auto_key = ?').get(clientId);
+        if (existing) return res.json({ ok: true, id: existing.id, duplicate: true });
+        j.auto_key = clientId;
+      }
       if (req.body.attach_location && j.lat === undefined) {
         const l = svc.db.prepare('SELECT lat, lon, tst FROM gps_points ORDER BY tst DESC LIMIT 1').get();
         if (l && Date.now() - l.tst < 30 * 60000) { j.lat = l.lat; j.lon = l.lon; }
@@ -493,9 +502,16 @@ function createApp(cfg = config) {
     res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="hk62-by-hour.csv"');
     res.send(csv(s.hourly.map((h) => ({ ...h, from_utc: iso(h.from) })), ['hour', 'from_utc', 'km']));
   });
+  admin.get('/export/achievements.csv', (req, res) => {
+    const s = summary(false);
+    const hkt = (t) => (t ? new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false }) : '');
+    const rows = s.achievements.map((a) => ({ id: a.id, emoji: a.emoji, title_en: a.title.en, title_ru: a.title.ru, title_zh: a.title.zh, unlocked_utc: iso(a.at), unlocked_hkt: hkt(a.at) }));
+    res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="hk62-achievements.csv"');
+    res.send(csv(rows, ['id', 'emoji', 'title_en', 'title_ru', 'title_zh', 'unlocked_utc', 'unlocked_hkt']));
+  });
   admin.get('/export/all.json', (req, res) => {
     res.set('Content-Disposition', 'attachment; filename="hk62-everything.json"');
-    res.json({ exported_at: new Date().toISOString(), expedition: svc.expedition(), summary: summary(false), checkpoints: svc.checkpoints(), journal: svc.journal({ isPublic: false }), cheers: svc.db.prepare('SELECT emoji, n FROM cheers').all(), messages: svc.db.prepare('SELECT id, name, text, reply, hidden, created_at FROM messages ORDER BY id').all() });
+    res.json({ exported_at: new Date().toISOString(), expedition: svc.expedition(), summary: summary(false), checkpoints: svc.checkpoints(), journal: svc.journal({ isPublic: false }), stories: stories.adminList(), cheers: svc.db.prepare('SELECT emoji, n FROM cheers').all(), messages: svc.db.prepare('SELECT id, name, text, reply, hidden, created_at FROM messages ORDER BY id').all() });
   });
 
   app.use('/api/admin', admin);
