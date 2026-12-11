@@ -66,4 +66,116 @@ module.exports = [
       ru: 'В главных ролях два русских, немец и испанец. В спокойную погоду волны набирали силу только у самого берега. Честный отзыв Артёма: «За волнами лучше ехать на Тайвань».',
     },
   },
+  {
+    id: 'm-western-market', kind: 'personal', lat: 22.2869, lon: 114.1506, img: '/img/moments/western-market.jpg',
+    title: { en: 'The red-brick corner', ru: 'Краснокирпичный угол' },
+    body: {
+      en: 'Snapped on Artem\'s city walk: the Edwardian red-brick Western Market in Sheung Wan, a market building from 1906, squeezed between glass towers and trams. Old and new Hong Kong on one crossing.',
+      ru: 'Кадр с городской прогулки Артёма: эдвардианский краснокирпичный Western Market в Шёнг Ване, здание рынка 1906 года между стеклянными башнями и трамваями. Старый и новый Гонконг на одном перекрёстке.',
+    },
+  },
+  {
+    id: 'm-west-walk', kind: 'personal', lat: 22.2838, lon: 114.1287, img: '/img/moments/west-walk.jpg',
+    title: { en: 'Western walks', ru: 'Прогулки по западу острова' },
+    body: {
+      en: 'Kennedy Town and the hills above it were Artem\'s regular walks this autumn: green slopes, then the whole harbour opening up. This is the last stretch of today\'s loop, the home straight.',
+      ru: 'Кеннеди Таун и холмы над ним были постоянным маршрутом прогулок Артёма этой осенью: зелёные склоны, а потом вся гавань как на ладони. Это последний отрезок сегодняшней петли, финишная прямая.',
+    },
+  },
+  {
+    id: 'm-hackathon', kind: 'personal', lat: null, lon: null, img: '/img/moments/hackathon.jpg',
+    title: { en: 'A hackathon in one breath', ru: 'Хакатон на одном дыхании' },
+    body: {
+      en: 'iFX Fintech Hackathon: 10:00 to 22:30, a team with an Italian and an Indonesian, a portfolio stress-testing tool built from scratch and the final version uploaded minute-for-minute at the deadline. "I think that\'s enough hackathons for a while."',
+      ru: 'iFX Fintech Hackathon: с 10:00 до 22:30, команда с итальянцем и индонезийцем, с нуля собранный инструмент для стресс‑теста инвестпортфеля и загрузка финальной версии минута в минуту с дедлайном. «Отметился, думаю, с меня хватит хакатонов на ближайшее время».',
+    },
+  },
+  {
+    id: 'm-mural', kind: 'personal', lat: null, lon: null, img: '/img/moments/mural-vines.jpg',
+    title: { en: 'The gallery fills itself', ru: 'Галерея пополняется сама' },
+    body: {
+      en: 'Pop-art faces peeking through vines, murals on staircases, signs in two scripts: Artem\'s rule is that in Hong Kong you just walk down a street and the camera roll fills itself. Today\'s 60 km should be a good test.',
+      ru: 'Поп‑арт лица из‑под лиан, муралы на лестницах, вывески на двух письменностях: правило Артёма такое — в Гонконге просто идёшь по улице, и галерея заполняется сама. Сегодняшние 60 км будут хорошей проверкой.',
+    },
+  },
+  {
+    id: 'm-spiral', kind: 'personal', lat: null, lon: null, img: '/img/moments/spiral.jpg',
+    title: { en: 'Design in unexpected places', ru: 'Дизайн там, где не ждёшь' },
+    body: {
+      en: 'A spiral staircase spotted on one of Artem\'s walks. Hong Kong mixes eras and styles so densely that every few minutes the scenery changes completely.',
+      ru: 'Винтовая лестница с одной из прогулок Артёма. В Гонконге эпохи и стили перемешаны так плотно, что каждые пару минут картинка вокруг меняется полностью.',
+    },
+  },
+  {
+    id: 'm-stairs', kind: 'personal', lat: null, lon: null, img: '/img/moments/stairs.jpg',
+    title: { en: 'A city of stairs', ru: 'Город лестниц' },
+    body: {
+      en: 'Hong Kong Island is so steep that many streets are simply staircases. Good training: today Artem has almost 2 km of climbing ahead.',
+      ru: 'Остров Гонконг такой крутой, что многие улицы просто лестницы. Хорошая тренировка: сегодня у Артёма впереди почти 2 км набора высоты.',
+    },
+  },
+  {
+    id: 'm-laundry', kind: 'personal', lat: null, lon: null, img: null,
+    title: { en: 'Laundry at 1 a.m.', ru: 'Стирка в час ночи' },
+    body: {
+      en: 'Artem\'s plan: do laundry late at night, because surely everyone goes to bed early. Reality: Hongkongers love staying up late, and he was still waiting for a free machine at 1 a.m. The upside was a cyberpunk night view of the city.',
+      ru: 'План Артёма: постирать вещи поздно вечером, ведь все наверняка ложатся рано. Реальность: гонконгцы любят засиживаться допоздна, и в час ночи он всё ещё ждал свободную машинку. Зато в награду был ночной киберпанк‑вид на город.',
+    },
+  },
+  {
+    id: 'm-lecture', kind: 'personal', lat: null, lon: null, img: null,
+    title: { en: 'Random lecture, real contact', ru: 'Случайная лекция, реальный контакт' },
+    body: {
+      en: 'Artem walked into a random university lecture as a free listener. The speaker turned out to be from one of China\'s leading AI labs. By the end Artem was pitching him ideas and they swapped WeChats. Classic Hong Kong.',
+      ru: 'Артём зашёл вольным слушателем на случайную лекцию. Выступал человек из одной из ведущих китайских ИИ‑лаб. К концу Артём уже предлагал ему варианты сотрудничества, и они обменялись вичатами. Типичный Гонконг.',
+    },
+  },
+  {
+    id: 'm-xmas', kind: 'personal', lat: null, lon: null, img: '/img/moments/xmas-city.jpg',
+    title: { en: 'Christmas lights on the island', ru: 'Рождественский остров' },
+    body: {
+      en: 'December in Hong Kong means Christmas lights on the towers along the harbour. If Artem keeps his pace, he will walk through Wan Chai and Central just as they light up tonight.',
+      ru: 'Декабрь в Гонконге — это рождественская подсветка на башнях вдоль гавани. Если Артём сохранит темп, он пройдёт Ваньчай и Централ как раз тогда, когда всё зажжётся.',
+    },
+  },
+  {
+    id: 'm-sunset', kind: 'personal', lat: null, lon: null, img: '/img/moments/dec-sunset.jpg',
+    title: { en: 'December sunsets', ru: 'Декабрьские закаты' },
+    body: {
+      en: 'One of Artem\'s December evenings: the sun dropping behind the hills over the sea. Sunset today is around 17:45, worth checking where he will be by then.',
+      ru: 'Один из декабрьских вечеров Артёма: солнце уходит за холмы над морем. Закат сегодня около 17:45, интересно, где он будет в это время.',
+    },
+  },
+  {
+    id: 'm-rocks', kind: 'personal', lat: null, lon: null, img: '/img/moments/rocks.jpg',
+    title: { en: 'New summits, new rocks', ru: 'Новые вершины и скалы' },
+    body: {
+      en: 'In his last weeks Artem kept ticking off new peaks and coastlines. Today\'s walk is the grand finale: the whole island in one go.',
+      ru: 'В последние недели Артём продолжал покорять новые вершины и берега. Сегодняшний поход — большой финал: весь остров за один раз.',
+    },
+  },
+  {
+    id: 'm-hibiscus', kind: 'personal', lat: null, lon: null, img: '/img/moments/hibiscus.jpg',
+    title: { en: 'Flowers in December', ru: 'Цветы в декабре' },
+    body: {
+      en: 'Hibiscus blooms almost all year in Hong Kong. While friends back home are in snow, Artem walks past flowers.',
+      ru: 'Гибискус в Гонконге цветёт почти круглый год. Пока друзья дома в снегу, Артём идёт мимо цветов.',
+    },
+  },
+  {
+    id: 'm-dog-icecream', kind: 'personal', lat: null, lon: null, img: null,
+    title: { en: 'Travel joke: the dog\'s ice cream', ru: 'Шутка из поездок: мороженое для собаки' },
+    body: {
+      en: 'From Artem\'s autumn trip to Taiwan: "Ice cream for a dog costs more than my lunch. Think about it."',
+      ru: 'Из осенней поездки Артёма на Тайвань: «Мороженое для собаки стоит больше моего обеда. Думайте».',
+    },
+  },
+  {
+    id: 'm-last-week', kind: 'personal', lat: null, lon: null, img: null,
+    title: { en: 'One week left', ru: 'Осталась неделя' },
+    body: {
+      en: 'Artem has about a week left in Hong Kong. "Many people end an exchange feeling they missed something. Surprisingly, I don\'t. I\'m ready to move on." This walk is his goodbye lap around the island.',
+      ru: 'В Гонконге у Артёма осталась примерно неделя. «У многих к концу обмена остаётся чувство недосказанности. Удивительно, но у меня его нет, готов двигаться дальше». Этот поход — его прощальный круг вокруг острова.',
+    },
+  },
 ];

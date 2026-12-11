@@ -27,11 +27,22 @@ async function ask(prompt) {
 (async () => {
   const items = [];
   const route = await (await fetch(`${APP}/api/public/route`)).json();
-  const list = route.pois || [];
+  let list = route.pois || [];
+  // STEP_KM=1.5 → one stop every 1.5 km along the whole route, named after the nearest landmark
+  const STEP = Number(process.env.STEP_KM || 0);
+  if (STEP > 0 && Array.isArray(route.points)) {
+    const pts = route.points; const total = pts[pts.length - 1][2];
+    list = [];
+    for (let m = 500; m < total - 300; m += STEP * 1000) {
+      const p = pts.find((q) => q[2] >= m) || pts[pts.length - 1];
+      const near = (route.pois || []).filter((x) => x.route_m != null).sort((a, b) => Math.abs(a.route_m - m) - Math.abs(b.route_m - m))[0];
+      list.push({ id: `r${Math.round(m / 100)}`, lat: p[0], lon: p[1], route_m: m, name: { en: `the Hong Kong Island Coastal Trail at km ${(m / 1000).toFixed(1)}, near ${near ? near.name.en : 'the coast'}` } });
+    }
+  }
   for (const p of list) {
     const name = p.name.en;
     try {
-      const out = await ask(`Place: ${name}, Hong Kong Island (approx ${p.lat}, ${p.lon}). Write ${PER_POI} different items a hiker or a viewer would enjoy: a lesser-known fact, a local legend or folk story, a number/statistic, a food or nature note. Each item: kind (one of legend, history, stat, nature, food, tip), title and body in three languages: en, ru, zh (Traditional Chinese). Title <= 60 chars, body <= 320 chars. Return {"items":[{"kind":"...","title":{"en":"","ru":"","zh":""},"body":{"en":"","ru":"","zh":""}}]}`);
+      const out = await ask(`Place: ${name}, Hong Kong Island. Write about this specific stretch (what is around, what a walker sees, local stories) (approx ${p.lat}, ${p.lon}). Write ${PER_POI} different items a hiker or a viewer would enjoy: a lesser-known fact, a local legend or folk story, a number/statistic, a food or nature note. Each item: kind (one of legend, history, stat, nature, food, tip), title and body in three languages: en, ru, zh (Traditional Chinese). Title <= 60 chars, body <= 320 chars. Return {"items":[{"kind":"...","title":{"en":"","ru":"","zh":""},"body":{"en":"","ru":"","zh":""}}]}`);
       (out.items || []).slice(0, PER_POI).forEach((it, i) => {
         items.push({ sid: `ai-${p.id}-${i}`, kind: 'ai', lat: +(p.lat + (Math.random() - 0.5) * 0.004).toFixed(5), lon: +(p.lon + (Math.random() - 0.5) * 0.004).toFixed(5), title: it.title, body: it.body, unlock_km: p.route_m != null ? Math.max(0, p.route_m / 1000 - 3) : null });
       });
