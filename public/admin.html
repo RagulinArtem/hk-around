@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0B1923">
+  <title>HK62 · Admin</title>
+  <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="admin">
+  <div id="demo-banner" class="demo-banner" hidden>DEMO MODE — simulated test data</div>
+  <header class="top">
+    <a class="brand" href="/"><span class="logo">HK<b>62</b></span><span class="brand-text"><span class="title">Expedition control</span><span class="sub" id="hdr-sub">admin</span></span></a>
+    <div class="status-wrap"><span id="status" class="pill">—</span></div>
+  </header>
+
+  <div class="wrap" id="login-view" hidden>
+    <form class="card" id="login-form">
+      <h2>Sign in</h2>
+      <p class="muted small">Admin password from the server .env file.</p>
+      <label>Password <input type="password" id="pw" autocomplete="current-password" required></label>
+      <p><button class="bigbtn go full" style="width:100%">Sign in</button></p>
+    </form>
+  </div>
+
+  <div class="wrap" id="main-view" hidden>
+    <div class="card sos">
+      <div><b>Emergency: call 999.</b><div class="muted small">Enable HKSOS app. This site is not an emergency system and doesn't replace offline navigation.</div></div>
+      <a class="call" href="tel:999">999</a>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="flex:none"><span id="gps-dot" class="gps-dot"></span>GPS</h2><span class="muted small" style="flex:none;text-align:right" id="gps-age">—</span></div>
+      <dl class="kv" id="gps-kv" style="margin-top:8px"></dl>
+    </div>
+
+    <div class="grid-btn" id="main-buttons">
+      <button class="bigbtn go full" data-act="start">▶ Start Challenge</button>
+      <button class="bigbtn" data-act="pause">⏸ Pause (Rest)</button>
+      <button class="bigbtn go" data-act="resume">▶ Resume</button>
+      <button class="bigbtn" id="btn-checkin">✓ Check In</button>
+      <button class="bigbtn" id="btn-sendloc">📍 Send Current Location</button>
+      <button class="bigbtn" id="btn-note">✎ Add Note</button>
+      <button class="bigbtn" id="btn-photo">📷 Upload Photo</button>
+      <button class="bigbtn" data-act="complete_stage">🏳 Complete Stage</button>
+      <button class="bigbtn warn" data-act="skip_stage">↪ Skip Stage</button>
+      <button class="bigbtn go" data-act="finish">🏁 Finish Challenge</button>
+      <button class="bigbtn danger" data-act="end_early">■ End Early</button>
+      <button class="bigbtn warn full" id="btn-sharing">Pause Public Sharing</button>
+    </div>
+
+    <div class="card">
+      <h2>Stats (real-time, private)</h2>
+      <dl class="kv" id="stats-kv" style="margin-top:8px"></dl>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:8px">Exact position (private)</h2>
+      <div id="adm-map" class="adm-map"></div>
+    </div>
+
+    <form class="card" id="note-form">
+      <h2 style="margin-bottom:8px" id="note-h">Add journal entry</h2>
+      <div class="tpls" id="tpls"></div>
+      <div style="display:grid;gap:10px;margin-top:10px">
+        <div class="row">
+          <label>Type <select id="n-type"></select></label>
+          <label>Visibility <select id="n-vis"><option value="public">Public</option><option value="private">Private</option></select></label>
+        </div>
+        <label>Title <input id="n-title" maxlength="140" required></label>
+        <label>Description <textarea id="n-desc" maxlength="4000" placeholder="RU / EN / 中文"></textarea></label>
+        <label>Photo (JPEG/PNG/HEIC, EXIF location removed) <input type="file" id="n-photo" accept="image/*"></label>
+        <label>Video / external link (https) <input id="n-url" type="url" placeholder="https://…"></label>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="n-loc" checked style="width:auto"> Attach last GPS position</label>
+        <input type="hidden" id="n-id">
+        <div class="row"><button class="bigbtn go" id="n-save">Save entry</button><button class="bigbtn" type="button" id="n-cancel" hidden>Cancel edit</button></div>
+      </div>
+    </form>
+
+    <div class="card">
+      <div class="card-head"><h2>Journal</h2><a class="small" href="/api/admin/export-journal">Export JSON</a></div>
+      <div id="jlist"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom:8px">Checkpoints</h2>
+      <div id="cplist"></div>
+    </div>
+
+    <details class="card">
+      <summary>Settings, privacy &amp; data</summary>
+      <div style="display:grid;gap:12px;margin-top:10px">
+        <div class="row">
+          <label>Public delay (min) <input id="set-delay" type="number" min="0" max="240"></label>
+          <label>Privacy radius (m) <input id="set-radius" type="number" min="0" max="5000"></label>
+        </div>
+        <button class="bigbtn" id="save-settings">Save settings</button>
+        <hr style="border:0;border-top:1px solid var(--line);width:100%">
+        <b>Route GPX</b>
+        <p class="muted small" id="route-info"></p>
+        <label>Upload new route GPX <input type="file" id="gpx-route" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label>
+        <div class="row">
+          <label>Direction <select id="gpx-dir"><option value="ccw">Counter-clockwise</option><option value="cw">Clockwise</option><option value="keep">Keep as file</option></select></label>
+          <label>Start lat <input id="gpx-lat" inputmode="decimal" placeholder="default"></label>
+          <label>Start lon <input id="gpx-lon" inputmode="decimal" placeholder="default"></label>
+        </div>
+        <button class="bigbtn" id="gpx-route-btn">Import route</button>
+        <hr style="border:0;border-top:1px solid var(--line);width:100%">
+        <b>Final track (e.g. Strava GPX)</b>
+        <p class="muted small">Stored separately. Live OwnTracks data is never deleted.</p>
+        <p class="muted small" id="imp-info"></p>
+        <label>Upload final GPX <input type="file" id="gpx-final" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label>
+        <button class="bigbtn" id="gpx-final-btn">Import final track</button>
+        <label>Public map track <select id="set-tracksrc"><option value="live">Live OwnTracks track</option><option value="imported">Imported final track</option></select></label>
+        <button class="bigbtn" id="save-tracksrc">Apply track source</button>
+        <hr style="border:0;border-top:1px solid var(--line);width:100%">
+        <div class="row">
+          <a class="bigbtn" style="text-align:center;text-decoration:none;display:grid;place-items:center" href="/api/admin/export-gpx">Export GPX (session)</a>
+          <a class="bigbtn" style="text-align:center;text-decoration:none;display:grid;place-items:center" href="/api/admin/export-gpx?which=all">Export GPX (all points)</a>
+        </div>
+        <div class="row">
+          <button class="bigbtn" data-act="reopen">Reopen after finish</button>
+          <button class="bigbtn danger" id="btn-reset">Undo start</button>
+        </div>
+        <button class="bigbtn" id="btn-logout">Sign out</button>
+      </div>
+    </details>
+  </div>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/common.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose up + smoke test
+        run: |
+          cp .env.example .env
+          sed -i "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=ci-admin-password-123/; s/^GPS_PASSWORD=.*/GPS_PASSWORD=ci-gps-password-123/; s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/; s/^REQUIRE_HTTPS=.*/REQUIRE_HTTPS=false/" .env
+          sudo chown -R 1000:1000 data
+          docker compose up -d --build
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8080/health && break; sleep 2; done
+          curl -fs http://127.0.0.1:8080/api/public/route | grep -q '"available":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u artem:ci-gps-password-123 -H 'Content-Type: application/json' -d "{\"_type\":\"location\",\"lat\":22.25,\"lon\":114.15,\"tst\":$(date +%s)}" http://127.0.0.1:8080/api/owntracks)" = 200
+          docker compose restart && sleep 8
+          docker compose exec -T hk62 node -e "const D=require('better-sqlite3');const n=new D('/app/data/hk62.sqlite').prepare('select count(*) n from gps_points').get().n;console.log('points after restart',n);process.exit(n===1?0:1)"
+          ./scripts/backup.sh /tmp/bk && ls -la /tmp/bk
+          docker compose logs --tail 30

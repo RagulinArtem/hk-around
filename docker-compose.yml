@@ -1,0 +1,19 @@
+services:
+  hk62:
+    build: .
+    image: hk-around:latest
+    container_name: hk-around
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - NODE_ENV=production
+      - DATA_DIR=/app/data
+      - PORT=8080
+    # Bound to localhost only: put Caddy / nginx / your existing reverse proxy in front for HTTPS.
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
